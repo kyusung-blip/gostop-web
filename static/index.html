@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>🎴 온라인 맞고 & 고스톱</title>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #102418;
+    color: #FFFFFF;
+    min-height: 100vh;
+  }
+  .container {
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 10px;
+  }
+  .screen { display: none; }
+  .screen.active { display: block; }
+
+  /* 공통 카드 & 버튼 스타일 */
+  .panel {
+    background: rgba(0, 36, 16, 0.9);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 12px;
+    padding: 16px;
+    margin-bottom: 12px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+  }
+  h1, h2, h3 { margin: 0 0 12px 0; }
+  input[type="text"], input[type="password"] {
+    width: 100%;
+    padding: 12px;
+    margin-bottom: 10px;
+    border-radius: 8px;
+    border: 1px solid #4CAF50;
+    background: #0A1A10;
+    color: #fff;
+    font-size: 15px;
+  }
+  button {
+    padding: 11px 16px;
+    border: none;
+    border-radius: 8px;
+    font-size: 14px;
+    font-weight: bold;
+    cursor: pointer;
+    transition: transform 0.1s ease, opacity 0.15s;
+  }
+  button:active { transform: scale(0.97); }
+  .btn-primary { background: #FFD54F; color: #111; width: 100%; font-size: 15px; }
+  .btn-secondary { background: #2E7D32; color: #fff; }
+  .btn-danger { background: #C62828; color: #fff; }
+  .btn-sm { padding: 6px 10px; font-size: 12px; }
+
+  /* 탭 전환 (로그인 / 아이디 생성) */
+  .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+  .tab-btn {
+    flex: 1; padding: 10px; background: rgba(255,255,255,0.1); color: #ccc;
+    border-radius: 8px; font-weight: bold;
+  }
+  .tab-btn.active { background: #FFD54F; color: #111; }
+
+  /* 라디오 버튼 그룹 (맞고/고스톱, 점당 금액) */
+  .option-group { display: flex; gap: 8px; margin-bottom: 12px; }
+  .opt-chip {
+    flex: 1; text-align: center; padding: 10px 6px; border-radius: 8px;
+    background: rgba(255,255,255,0.08); border: 1.5px solid rgba(255,255,255,0.2);
+    font-size: 13px; font-weight: bold; cursor: pointer;
+  }
+  .opt-chip.selected {
+    background: rgba(255, 213, 79, 0.2);
+    border-color: #FFD54F;
+    color: #FFD54F;
+  }
+
+  /* 친구 목록 & 초대 알림 */
+  .friend-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 0; border-bottom: 1px solid rgba(255,255,255,0.1);
+    font-size: 14px;
+  }
+  .invite-banner {
+    background: #1B5E20; border: 2px solid #FFD54F; border-radius: 10px;
+    padding: 12px; margin-bottom: 12px;
+  }
+
+  /* =========================================
+     게임 테이블 전용 스타일 (무깜빡임 4구역)
+     ========================================= */
+  .room-topbar {
+    display: flex; justify-content: space-between; align-items: center;
+    margin-bottom: 6px; padding: 4px 2px;
+  }
+  #turn-banner {
+    padding: 8px 10px; border-radius: 8px; font-size: 13px; font-weight: bold;
+    text-align: center; margin-bottom: 6px;
+  }
+  .turn-me { background: #1B5E20; border: 2px solid #FFD54F; color: #FFF9C4; }
+  .turn-opp { background: #1C313A; border: 1px solid #455A64; color: #CFD8DC; }
+
+  #gostop-bar {
+    display: none; background: rgba(183, 28, 28, 0.95);
+    border: 2px solid #FFD54F; border-radius: 10px;
+    padding: 10px; margin-bottom: 8px; text-align: center;
+  }
+  .gs-btns { display: flex; gap: 10px; margin-top: 8px; }
+  .btn-go { flex: 1; background: #FFD54F; color: #000; font-size: 15px; }
+  .btn-stop { flex: 1; background: #FFFFFF; color: #B71C1C; font-size: 15px; }
+
+  .opp-grid-3p { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .player-box {
+    background: rgba(0, 28, 12, 0.85);
+    border: 1px solid rgba(255,255,255,0.22);
+    border-radius: 10px; padding: 7px 9px; margin-bottom: 6px;
+  }
+  .player-box.active-turn {
+    border: 2.5px solid #FFD54F;
+    background: rgba(0, 48, 22, 0.95);
+  }
+  .p-header { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: bold; }
+  .turn-pill { background: #FFD54F; color: #000; padding: 1px 6px; border-radius: 4px; font-size: 11px; }
+  .hand-backs { margin-top: 3px; font-size: 11px; color: #C8E6C9; }
+  .back-mini {
+    display: inline-block; width: 10px; height: 15px; background: #B71C1C;
+    border: 1px solid #fff; border-radius: 2px; margin-right: 2px; vertical-align: middle;
+  }
+
+  /* 먹은 패 4열 ([광 / 띠 / 끗 / 피]) */
+  .cap-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 5px; }
+  .cap-col { background: rgba(0,0,0,0.32); border-radius: 6px; padding: 4px; min-height: 56px; }
+  .cap-label { font-size: 10px; color: #A5D6A7; font-weight: bold; margin-bottom: 2px; }
+  .cap-cards { display: flex; flex-wrap: wrap; align-items: center; }
+  .cap-cards img {
+    width: 28px; height: 42px; border-radius: 3px; border: 1px solid #111;
+    box-shadow: 1px 1px 3px rgba(0,0,0,0.6);
+  }
+
+  /* 중앙 화투 장판 */
+  #center-mat {
+    position: relative;
+    background: radial-gradient(circle, #1B5E20 0%, #0D3B14 100%);
+    border: 5px solid #4E342E;
+    border-radius: 14px;
+    padding: 10px;
+    box-shadow: inset 0 0 20px rgba(0,0,0,0.8);
+    margin-bottom: 6px;
+    min-height: 118px;
+  }
+  .mat-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 12px; }
+  .deck-badge { background: #B71C1C; border: 1px solid #FFD54F; padding: 2px 8px; border-radius: 5px; font-weight: bold; }
+  #board-cards { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 5px; min-height: 72px; }
+  #board-cards img {
+    width: 46px; height: 69px; border-radius: 4px; border: 1px solid #111;
+    box-shadow: 1px 2px 5px rgba(0,0,0,0.6);
+  }
+
+  /* 0.8초 타격 후 주인 방향 회수 애니메이션 */
+  #action-stage {
+    position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+    z-index: 25; pointer-events: none; text-align: center;
+  }
+  .pair-wrap { position: relative; width: 68px; height: 78px; display: inline-block; margin: 0 4px; }
+  .pair-wrap img.b-card {
+    position: absolute; left: 0; top: 6px; width: 46px; height: 69px;
+    border-radius: 4px; border: 1px solid #111; box-shadow: 2px 2px 6px rgba(0,0,0,0.7);
+  }
+  .pair-wrap img.p-card {
+    position: absolute; left: 16px; top: 0; width: 46px; height: 69px;
+    border-radius: 4px; border: 2px solid #FFD54F; box-shadow: 3px 4px 10px rgba(0,0,0,0.9);
+  }
+  @keyframes flyDown {
+    0% { transform: scale(1.35) translateY(-20px); opacity: 0.3; }
+    35% { transform: scale(1.0) translateY(0); opacity: 1; }
+    55% { transform: scale(1.03) translateY(0); opacity: 1; }
+    100% { transform: scale(0.4) translateY(120px); opacity: 0; }
+  }
+  @keyframes flyUp {
+    0% { transform: scale(1.35) translateY(20px); opacity: 0.3; }
+    35% { transform: scale(1.0) translateY(0); opacity: 1; }
+    55% { transform: scale(1.03) translateY(0); opacity: 1; }
+    100% { transform: scale(0.4) translateY(-120px); opacity: 0; }
+  }
+  @keyframes flyLeft {
+    0% { transform: scale(1.35); opacity: 0.3; }
+    35% { transform: scale(1.0) translate(0,0); opacity: 1; }
+    55% { transform: scale(1.03) translate(0,0); opacity: 1; }
+    100% { transform: scale(0.4) translate(-130px, -40px); opacity: 0; }
+  }
+  @keyframes flyRight {
+    0% { transform: scale(1.35); opacity: 0.3; }
+    35% { transform: scale(1.0) translate(0,0); opacity: 1; }
+    55% { transform: scale(1.03) translate(0,0); opacity: 1; }
+    100% { transform: scale(0.4) translate(130px, -40px); opacity: 0; }
+  }
+  .anim-me { animation: flyDown 0.8s cubic-bezier(0.25, 1, 0.5, 1) forwards; }
+  .anim-top { animation: flyUp 0.8s cubic-bezier(0.25, 1, 0.5, 1) forwards; }
+  .anim-left { animation: flyLeft 0.8s cubic-bezier(0.25, 1, 0.5, 1) forwards; }
+  .anim-right { animation: flyRight 0.8s cubic-bezier(0.25, 1, 0.5, 1) forwards; }
+
+  /* 내 손패 5열 x 2줄 그리드 */
+  #my-hand-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 6px;
+    max-width: 420px;
+    margin: 6px auto 0 auto;
+  }
+  .hand-card {
+    width: 100%;
+    aspect-ratio: 2 / 3;
+    border-radius: 6px;
+    transition: transform 0.12s ease;
+    cursor: pointer;
+    box-shadow: 0 3px 6px rgba(0,0,0,0.5);
+  }
+  .hand-card.playable { border: 2px solid #FFD54F; }
+  .hand-card.playable:active, .hand-card.playable:hover {
+    transform: translateY(-7px) scale(1.05);
+    border-color: #FF5252;
+  }
+  .hand-card.disabled { border: 1px solid #444; opacity: 0.72; cursor: default; }
+
+  /* 2장 매칭 선택 중앙 모달 팝업 */
+  #choice-modal {
+    display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+    background: rgba(0, 0, 0, 0.78); z-index: 200;
+    justify-content: center; align-items: center;
+  }
+  .modal-card {
+    background: #1B5E20; border: 3px solid #FFD54F; border-radius: 14px;
+    padding: 18px; width: 88%; max-width: 340px; text-align: center;
+    box-shadow: 0 10px 25px rgba(0,0,0,0.85);
+  }
+  .modal-options { display: flex; justify-content: center; gap: 16px; margin-top: 14px; }
+  .modal-opt-btn {
+    background: none; border: 2.5px solid #FFD54F; border-radius: 8px; padding: 4px;
+    cursor: pointer; transition: transform 0.12s;
+  }
+  .modal-opt-btn:active, .modal-opt-btn:hover { transform: scale(1.06); border-color: #FF5252; }
+  .modal-opt-btn img { width: 80px; height: 120px; border-radius: 5px; display: block; }
+</style>
+</head>
+<body>
+
+<div class="container">
+  <!-- =====================================
+       1. 로그인 / 아이디 생성 화면
+       ===================================== -->
+  <div id="screen-auth" class="screen active">
+    <h1 style="text-align:center; margin: 18px 0;">🎴 온라인 맞고 & 고스톱</h1>
+    <div class="panel">
+      <div class="tabs">
+        <button class="tab-btn active" id="tab-login-btn" onclick="switchAuthTab('login')">🔑 로그인</button>
+        <button class="tab-btn" id="tab-signup-btn" onclick="switchAuthTab('signup')">✨ 아이디 생성</button>
+      </div>
+
+      <div id="form-login">
+        <input type="text" id="login-uid" placeholder="아이디 (ID)">
+        <input type="password" id="login-pw" placeholder="비밀번호 (PW)">
+        <button class="btn-primary" onclick="doLogin()">로그인</button>
+      </div>
+
+      <div id="form-signup" style="display:none;">
+        <input type="text" id="signup-uid" placeholder="새 아이디 입력">
+        <input type="password" id="signup-pw" placeholder="새 비밀번호 입력">
+        <input type="password" id="signup-pw2" placeholder="비밀번호 확인">
+        <button class="btn-primary" onclick="doSignup()">아이디 생성 및 저장 (기본 10만 원 지급)</button>
+      </div>
+      <div id="auth-msg" style="margin-top:10px; font-size:13px; text-align:center; color:#FFD54F;"></div>
+    </div>
+  </div>
+
+  <!-- =====================================
+       2. 로비 화면
+       ===================================== -->
+  <div id="screen-lobby" class="screen">
+    <div class="panel" style="display:flex; justify-content:space-between; align-items:center;">
+      <div>
+        <div style="font-size:16px; font-weight:bold;">🙋‍♂️ <span id="lobby-uid"></span>님</div>
+        <div style="font-size:14px; color:#FFD54F; margin-top:4px;">💰 보유 머니: <span id="lobby-money">0</span>원</div>
+      </div>
+      <button class="btn-danger btn-sm" onclick="doLogout()">로그아웃</button>
+    </div>
+
+    <div id="invite-area"></div>
+
+    <div class="panel">
+      <h3>🏠 게임방 만들기</h3>
+      <div class="option-group" id="mode-options">
+        <div class="opt-chip selected" data-val="맞고" onclick="selectOption('mode-options', this)">🔥 2인 맞고<br><small>(7점 스톱)</small></div>
+        <div class="opt-chip" data-val="고스톱" onclick="selectOption('mode-options', this)">🎴 3인 고스톱<br><small>(3점 스톱)</small></div>
+      </div>
+      <div class="option-group" id="point-options">
+        <div class="opt-chip selected" data-val="500" onclick="selectOption('point-options', this)">점당 500원</div>
+        <div class="opt-chip" data-val="1000" onclick="selectOption('point-options', this)">점당 1,000원</div>
+        <div class="opt-chip" data-val="5000" onclick="selectOption('point-options', this)">점당 5,000원</div>
+      </div>
+      <button class="btn-primary" onclick="createRoom()">방 생성하기</button>
+    </div>
+
+    <div class="panel">
+      <h3>🚪 방 코드로 입장</h3>
+      <div style="display:flex; gap:8px;">
+        <input type="text" id="join-room-code" placeholder="방 코드 6자리 입력 (예: A1B2C3)" style="margin:0; text-transform:uppercase;">
+        <button class="btn-secondary" style="white-space:nowrap;" onclick="joinRoomByInput()">입장</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h3>👥 친구 목록 (실시간 접속 상태)</h3>
+      <div id="lobby-friends">불러오는 중...</div>
+    </div>
+  </div>
+
+  <!-- =====================================
+       3. 대기실 & 실시간 게임방 화면
+       ===================================== -->
+  <div id="screen-room" class="screen">
+    <div class="room-topbar">
+      <div style="font-size:15px; font-weight:bold;" id="room-header-title">🎴 게임방</div>
+      <button class="btn-danger btn-sm" onclick="leaveRoom()">🚪 나가기</button>
+    </div>
+
+    <!-- 3-A. 대기실 뷰 -->
+    <div id="waiting-view" class="panel">
+      <div id="last-result-box" style="display:none; background:rgba(255,213,79,0.18); border:1px solid #FFD54F; border-radius:8px; padding:10px; margin-bottom:12px; font-size:13px;"></div>
+      <h3 id="wait-status-text">참여 인원 확인 중...</h3>
+      <div id="wait-players-list" style="margin-bottom:14px; font-size:14px;"></div>
+      <div id="wait-invite-section"></div>
+      <div id="wait-start-section" style="margin-top:12px;"></div>
+    </div>
+
+    <!-- 3-B. 실제 게임 테이블 뷰 (4구역 독립 DOM 갱신) -->
+    <div id="playing-view" style="display:none;">
+      <div id="turn-banner"></div>
+
+      <div id="gostop-bar">
+        <div id="gostop-text" style="font-weight:bold; font-size:14px;"></div>
+        <div class="gs-btns">
+          <button class="btn-go" onclick="sendWsAction('go')">🔥 고 (GO!)</button>
+          <button class="btn-stop" onclick="sendWsAction('stop')">🛑 스톱 (STOP)</button>
+        </div>
+      </div>
+
+      <!-- 구역 1: 상대편 패 -->
+      <div id="zone-opponent"></div>
+
+      <!-- 구역 2: 중앙 바닥 장판 -->
+      <div id="center-mat">
+        <div class="mat-top">
+          <span>🌿 바닥 장판</span>
+          <span class="deck-badge" id="deck-count"></span>
+        </div>
+        <div id="action-stage"></div>
+        <div id="board-cards"></div>
+      </div>
+
+      <!-- 구역 3: 내 먹은 패 -->
+      <div id="zone-my-captured"></div>
+
+      <!-- 구역 4: 내 손패 -->
+      <div style="font-size:13px; font-weight:bold; color:#E8F5E9; margin-top:4px;">🃏 내 손패 (터치해서 내기)</div>
+      <div id="my-hand-grid"></div>
+    </div>
+  </div>
+</div>
+
+<!-- 2장 매칭 선택 중앙 팝업창 -->
+<div id="choice-modal">
+  <div class="modal-card">
+    <div style="font-size:16px; font-weight:bold; color:#FFD54F;">🎯 가져올 패 선택</div>
+    <div style="font-size:12px; color:#E8F5E9; margin-top:4px;">바닥에 같은 월 패가 2장 있습니다. 터치하세요!</div>
+    <div class="modal-options" id="modal-options"></div>
+  </div>
+</div>
+
+<script>
+  let currentUser = localStorage.getItem("gostop_uid") || null;
+  let currentRoom = null;
+  let ws = null;
+  let lobbyTimer = null;
+  let lastRenderedActionTs = 0;
+  let playLock = false;
+
+  // 페이지 로드 시 자동 로그인 복구
+  window.onload = () => {
+    if (currentUser) {
+      enterLobby();
+    }
+  };
+
+  function showScreen(screenId) {
+    document.querySelectorAll(".screen").forEach(el => el.classList.remove("active"));
+    document.getElementById(screenId).classList.add("active");
+  }
+
+  function switchAuthTab(tab) {
+    document.getElementById("auth-msg").innerText = "";
+    if (tab === "login") {
+      document.getElementById("tab-login-btn").classList.add("active");
+      document.getElementById("tab-signup-btn").classList.remove("active");
+      document.getElementById("form-login").style.display = "block";
+      document.getElementById("form-signup").style.display = "none";
+    } else {
+      document.getElementById("tab-signup-btn").classList.add("active");
+      document.getElementById("tab-login-btn").classList.remove("active");
+      document.getElementById("form-signup").style.display = "block";
+      document.getElementById("form-login").style.display = "none";
+    }
+  }
+
+  async function doLogin() {
+    const uid = document.getElementById("login-uid").value.trim();
+    const pw = document.getElementById("login-pw").value.trim();
+    const res = await fetch("/api/login", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid, pw })
+    });
+    const data = await res.json();
+    if (res.ok) {
+      currentUser = data.uid;
+      localStorage.setItem("gostop_uid", currentUser);
+      enterLobby();
+    } else {
+      document.getElementById("auth-msg").innerText = data.detail || "로그인 실패";
+    }
+  }
+
+  async function doSignup() {
+    const uid = document.getElementById("signup-uid").value.trim();
+    const pw = document.getElementById("signup-pw").value.trim();
+    const pw2 = document.getElementById("signup-pw2").value.trim();
+    if (pw !== pw2) {
+      document.getElementById("auth-msg").innerText = "비밀번호가 서로 일치하지 않습니다.";
+      return;
+    }
+    const res = await fetch("/api/signup", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid, pw })
+    });
+    const data = await res.json();
+    if (res.ok) {
+      document.getElementById("auth-msg").innerText = "🎉 가입 완료! (100,000원 지급) 바로 로그인합니다...";
+      currentUser = data.uid;
+      localStorage.setItem("gostop_uid", currentUser);
+      setTimeout(enterLobby, 700);
+    } else {
+      document.getElementById("auth-msg").innerText = data.detail || "가입 실패";
+    }
+  }
+
+  function doLogout() {
+    localStorage.removeItem("gostop_uid");
+    currentUser = null;
+    if (lobbyTimer) clearInterval(lobbyTimer);
+    showScreen("screen-auth");
+  }
+
+  function selectOption(groupId, el) {
+    document.querySelectorAll(`#${groupId} .opt-chip`).forEach(c => c.classList.remove("selected"));
+    el.classList.add("selected");
+  }
+
+  // =========================================
+  // 로비 로직
+  // =========================================
+  function enterLobby() {
+    showScreen("screen-lobby");
+    document.getElementById("lobby-uid").innerText = currentUser;
+    refreshLobbyData();
+    if (lobbyTimer) clearInterval(lobbyTimer);
+    lobbyTimer = setInterval(refreshLobbyData, 5000);
+  }
+
+  async function refreshLobbyData() {
+    if (!currentUser || currentRoom) return;
+    try {
+      const res = await fetch(`/api/lobby/${encodeURIComponent(currentUser)}`);
+      if (!res.ok) { doLogout(); return; }
+      const data = await res.json();
+      document.getElementById("lobby-money").innerText = data.money.toLocaleString();
+
+      // 초대 알림 표시
+      const invArea = document.getElementById("invite-area");
+      if (data.invite) {
+        const inv = data.invite;
+        invArea.innerHTML = `
+          <div class="invite-banner">
+            <div style="font-size:14px; margin-bottom:8px;">
+              📩 <b>${inv.from}</b>님이 <b>[${inv.mode}]</b> 방(<code>${inv.room_id}</code>, 점당 ${inv.point.toLocaleString()}원)에 초대했습니다!
+            </div>
+            <div style="display:flex; gap:8px;">
+              <button class="btn-primary" style="flex:1;" onclick="joinRoom('${inv.room_id}')">수락 및 입장</button>
+              <button class="btn-danger" onclick="declineInvite()">거절</button>
+            </div>
+          </div>`;
+      } else {
+        invArea.innerHTML = "";
+      }
+
+      // 친구 목록
+      const fDiv = document.getElementById("lobby-friends");
+      if (data.friends.length === 0) {
+        fDiv.innerHTML = "<div style='color:#aaa; font-size:13px;'>등록된 친구가 없습니다.</div>";
+      } else {
+        fDiv.innerHTML = data.friends.map(f => `
+          <div class="friend-row">
+            <span>${f.online ? "🟢" : "⚪"} <b>${f.uid}</b></span>
+            <span style="color:${f.online ? '#A5D6A7' : '#888'}; font-size:12px;">${f.online ? "접속중" : "오프라인"}</span>
+          </div>
+        `).join("");
+      }
+    } catch (e) {}
+  }
+
+  async function declineInvite() {
+    await fetch(`/api/invite/decline/${encodeURIComponent(currentUser)}`, { method: "POST" });
+    refreshLobbyData();
+  }
+
+  async function createRoom() {
+    const mode = document.querySelector("#mode-options .opt-chip.selected").dataset.val;
+    const point = parseInt(document.querySelector("#point-options .opt-chip.selected").dataset.val);
+    const res = await fetch("/api/rooms/create", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid: currentUser, mode, point })
+    });
+    const data = await res.json();
+    if (res.ok) connectToRoom(data.room_id);
+  }
+
+  function joinRoomByInput() {
+    const code = document.getElementById("join-room-code").value.trim().toUpperCase();
+    if (code) joinRoom(code);
+  }
+
+  async function joinRoom(roomId) {
+    const res = await fetch("/api/rooms/join", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid: currentUser, room_id: roomId })
+    });
+    const data = await res.json();
+    if (res.ok) {
+      connectToRoom(data.room_id);
+    } else {
+      alert(data.detail || "입장 실패");
+    }
+  }
+
+  // =========================================
+  // 실시간 WebSocket 방 연결 및 무깜빡임 렌더링
+  // =========================================
+  function connectToRoom(roomId) {
+    currentRoom = roomId;
+    if (lobbyTimer) clearInterval(lobbyTimer);
+    showScreen("screen-room");
+
+    const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+    ws = new WebSocket(`${proto}//${window.location.host}/ws/${roomId}/${encodeURIComponent(currentUser)}`);
+
+    ws.onmessage = (event) => {
+      const msg = JSON.parse(event.data);
+      if (msg.type === "room_closed") {
+        alert("방장이 퇴장하여 방이 종료되었습니다.");
+        cleanupRoomAndReturnLobby();
+      } else if (msg.type === "state") {
+        renderRoomState(msg.data);
+      }
+    };
+
+    ws.onclose = () => {
+      if (currentRoom) cleanupRoomAndReturnLobby();
+    };
+  }
+
+  function leaveRoom() {
+    if (ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ action: "leave" }));
+    }
+    cleanupRoomAndReturnLobby();
+  }
+
+  function cleanupRoomAndReturnLobby() {
+    currentRoom = null;
+    if (ws) { try { ws.close(); } catch(e) {} ws = null; }
+    enterLobby();
+  }
+
+  function sendWsAction(action, card = null) {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    ws.send(JSON.stringify({ action, card }));
+  }
+
+  function renderRoomState(state) {
+    document.getElementById("room-header-title").innerText =
+      `🎴 [${state.mode}] 방: ${state.room_id} (점당 ${state.point.toLocaleString()}원)`;
+
+    if (state.status === "waiting") {
+      document.getElementById("waiting-view").style.display = "block";
+      document.getElementById("playing-view").style.display = "none";
+      document.getElementById("choice-modal").style.display = "none";
+      renderWaitingRoom(state);
+    } else if (state.status === "playing" && state.game) {
+      document.getElementById("waiting-view").style.display = "none";
+      document.getElementById("playing-view").style.display = "block";
+      renderGameTable(state.mode, state.game);
+    }
+  }
+
+  async function renderWaitingRoom(state) {
+    const curr = state.players.length;
+    const max = state.max_players;
+    document.getElementById("wait-status-text").innerText = `👥 참여 인원 (${curr}/${max}명)`;
+    document.getElementById("wait-players-list").innerHTML =
+      `참여자: <b>${state.players.join(", ")}</b> (방장: <b>${state.host}</b>)`;
+
+    const inviteSec = document.getElementById("wait-invite-section");
+    const startSec = document.getElementById("wait-start-section");
+
+    if (curr < max) {
+      startSec.innerHTML = "";
+      const res = await fetch(`/api/lobby/${encodeURIComponent(currentUser)}`);
+      const lData = await res.json();
+      const onlineFriends = lData.friends.filter(f => f.online && !state.players.includes(f.uid));
+      if (onlineFriends.length > 0) {
+        inviteSec.innerHTML = `<h4>📨 온라인 친구 초대</h4>` + onlineFriends.map(f => `
+          <div class="friend-row">
+            <span>🟢 <b>${f.uid}</b></span>
+            <button class="btn-secondary btn-sm" onclick="sendInvite('${f.uid}')">초대 보내기</button>
+          </div>
+        `).join("");
+      } else {
+        inviteSec.innerHTML = `<div style="color:#aaa; font-size:13px;">현재 초대 가능한 온라인 친구가 없습니다.</div>`;
+      }
+    } else {
+      inviteSec.innerHTML = `<div style="color:#A5D6A7; font-weight:bold;">✅ 정원(${max}명)이 모두 모였습니다!</div>`;
+      if (state.host === currentUser) {
+        startSec.innerHTML = `<button class="btn-primary" onclick="sendWsAction('start')">🔥 ${state.mode} 게임 시작!</button>`;
+      } else {
+        startSec.innerHTML = `<div style="color:#FFD54F; font-size:14px;">방장이 게임을 시작하기를 기다리는 중...</div>`;
+      }
+    }
+  }
+
+  async function sendInvite(targetUid) {
+    await fetch("/api/invite", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ from_uid: currentUser, to_uid: targetUid, room_id: currentRoom })
+    });
+    alert(`${targetUid}님에게 초대 메시지를 보냈습니다!`);
+  }
+
+  // =========================================
+  // 4개 구역 독립 부분 렌더링 엔진 (Zero-Flicker)
+  // =========================================
+  function cardImgUrl(cardId) {
+    return `/cards/${cardId}.png`;
+  }
+
+  function buildCapturedHtml(g, playerId, titleLabel, isTurn, showBacks, handCount) {
+    const cap = g.captured[playerId] || {};
+    const score = g.scores[playerId] || 0;
+    const goCnt = g.goCount[playerId] || 0;
+    const goTxt = goCnt > 0 ? ` (${goCnt}고)` : "";
+    const badge = isTurn ? `<span class="turn-pill">차례</span>` : "";
+
+    let backsHtml = "";
+    if (showBacks && handCount > 0) {
+      let minis = "";
+      for (let i = 0; i < handCount; i++) minis += `<span class="back-mini"></span>`;
+      backsHtml = `<div class="hand-backs">남은 패: ${minis} (${handCount}장)</div>`;
+    }
+
+    const order = [["광", "광"], ["띠", "띠"], ["끗", "열끗"], ["피", "피"]];
+    const colsHtml = order.map(([label, key]) => {
+      const list = cap[key] || [];
+      const imgs = list.length
+        ? list.map((c, idx) => `<img src="${cardImgUrl(c)}" style="margin-left:${idx > 0 ? '-14px' : '0px'};">`).join("")
+        : `<span style="color:rgba(255,255,255,0.3); font-size:11px;">-</span>`;
+      return `
+        <div class="cap-col">
+          <div class="cap-label">${label} (${list.length})</div>
+          <div class="cap-cards">${imgs}</div>
+        </div>`;
+    }).join("");
+
+    return `
+      <div class="player-box ${isTurn ? 'active-turn' : ''}">
+        <div class="p-header">
+          <span>${titleLabel} | ${score}점${goTxt}</span>
+          ${badge}
+        </div>
+        ${backsHtml}
+        <div class="cap-grid">${colsHtml}</div>
+      </div>`;
+  }
+
+  function renderGameTable(mode, g) {
+    playLock = false;
+
+    // 1. 상단 턴 & 고/스톱 안내
+    const banner = document.getElementById("turn-banner");
+    if (g.isMyTurn) {
+      banner.className = "turn-me";
+      banner.innerText = `👉 당신의 차례입니다! 아래 화투패를 직접 터치하세요. (스톱 기준: ${g.stopTarget}점)`;
+    } else {
+      banner.className = "turn-opp";
+      banner.innerText = `⏳ ${g.currentTurn}님의 차례입니다... (스톱 기준: ${g.stopTarget}점)`;
+    }
+
+    const gsBar = document.getElementById("gostop-bar");
+    if (g.canGoStop) {
+      gsBar.style.display = "block";
+      document.getElementById("gostop-text").innerText = `🎉 현재 ${g.scores[g.uid]}점! 고(GO) 또는 스톱(STOP)을 선택하세요!`;
+    } else {
+      gsBar.style.display = "none";
+    }
+
+    // 2. 구역 1: 상대편 패만 독립 업데이트
+    const oppZone = document.getElementById("zone-opponent");
+    if (mode === "맞고" || g.opponents.length === 1) {
+      const opp = g.opponents[0];
+      oppZone.innerHTML = buildCapturedHtml(g, opp, `👤 상대: ${opp}`, g.currentTurn === opp, true, g.oppHandCounts[opp]);
+    } else {
+      const lOpp = g.opponents[0], rOpp = g.opponents[1];
+      oppZone.innerHTML = `<div class="opp-grid-3p">
+        ${buildCapturedHtml(g, lOpp, `👈 ${lOpp}`, g.currentTurn === lOpp, true, g.oppHandCounts[lOpp])}
+        ${buildCapturedHtml(g, rOpp, `👉 ${rOpp}`, g.currentTurn === rOpp, true, g.oppHandCounts[rOpp])}
+      </div>`;
+    }
+
+    // 3. 구역 2: 바닥 장판 & 0.8초 타격/회수 애니메이션 업데이트
+    document.getElementById("deck-count").innerText = `🎴 덱: ${g.deckCount}장`;
+    const boardDiv = document.getElementById("board-cards");
+    boardDiv.innerHTML = g.board.length
+      ? g.board.map(c => `<img src="${cardImgUrl(c)}">`).join("")
+      : `<div style="color:#C8E6C9; font-size:12px;">바닥 패가 비었습니다!</div>`;
+
+    const act = g.lastAction;
+    if (act && act.ts && act.ts !== lastRenderedActionTs && act.pairs && act.pairs.length > 0) {
+      lastRenderedActionTs = act.ts;
+      let animClass = "anim-me";
+      if (act.actor !== g.uid) {
+        if (g.opponents.length === 1) animClass = "anim-top";
+        else if (act.actor === g.opponents[0]) animClass = "anim-left";
+        else animClass = "anim-right";
+      }
+      const stage = document.getElementById("action-stage");
+      stage.innerHTML = act.pairs.map(p => `
+        <div class="pair-wrap ${animClass}">
+          <img class="b-card" src="${cardImgUrl(p[0])}">
+          <img class="p-card" src="${cardImgUrl(p[1])}">
+        </div>
+      `).join("");
+      setTimeout(() => { stage.innerHTML = ""; }, 820);
+    }
+
+    // 4. 구역 3: 내 먹은 패만 독립 업데이트
+    document.getElementById("zone-my-captured").innerHTML =
+      buildCapturedHtml(g, g.uid, `🙋‍♂️ 나 (${g.uid})`, g.isMyTurn, false, 0);
+
+    // 5. 구역 4: 내 손패 5열 x 2줄만 독립 업데이트
+    const handGrid = document.getElementById("my-hand-grid");
+    const canPlay = g.isMyTurn && !g.pending;
+    handGrid.innerHTML = g.myHand.map(c => `
+      <img class="hand-card ${canPlay ? 'playable' : 'disabled'}"
+           src="${cardImgUrl(c)}"
+           onclick="onHandCardTap(this, '${c}', ${canPlay})">
+    `).join("");
+
+    // 6. 2장 매칭 선택 중앙 모달 팝업
+    const modal = document.getElementById("choice-modal");
+    if (g.pending) {
+      modal.style.display = "flex";
+      document.getElementById("modal-options").innerHTML = g.pending.options.map(opt => `
+        <button class="modal-opt-btn" onclick="onModalPick('${opt}')">
+          <img src="${cardImgUrl(opt)}">
+        </button>
+      `).join("");
+    } else {
+      modal.style.display = "none";
+    }
+  }
+
+  function onHandCardTap(imgEl, cardId, canPlay) {
+    if (!canPlay || playLock) return;
+    playLock = true;
+    // 터치 즉시 카드가 날아가는 시각적 반응
+    imgEl.style.opacity = "0.2";
+    imgEl.style.transform = "translateY(-22px)";
+    sendWsAction("play", cardId);
+  }
+
+  function onModalPick(cardId) {
+    document.getElementById("choice-modal").style.display = "none";
+    sendWsAction("choose", cardId);
+  }
+</script>
+</body>
+</html>
