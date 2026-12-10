@@ -368,22 +368,27 @@ def process_turn(gs, uid, played_card):
 # -----------------------------------------
 # 3. 방 메인 프레임 (상단 제목 및 나가기 버튼 고정)
 # -----------------------------------------
+# 1. room_page() 함수 전체 교체
 def room_page():
     uid = st.session_state.user_id
     rid = st.session_state.room_id
-    rooms, _ = load_json("data/rooms.json")
+    rooms, r_sha = load_json("data/rooms.json")
     room = rooms.get(rid)
 
+    # 방장이 나가서 방이 삭제된 경우 참여자도 자동으로 로비로 복귀
     if not room:
         st.session_state.room_id = None
+        st.warning("방장이 나가서 방이 종료되었습니다.")
+        time.sleep(1.5)
         st.rerun()
 
     mode = room.get("mode", "고스톱")
     
     top_c1, top_c2 = st.columns([5, 1])
     top_c1.title(f"🎴 [{mode}] 방 코드: {rid} (점당 {room['point']:,}원)")
+    
     if top_c2.button("🚪 방 나가기"):
-        st.session_state.room_id = None
+        leave_room(uid, rid)
         st.rerun()
 
     st.divider()
@@ -392,7 +397,25 @@ def room_page():
         waiting_room_people_panel(uid, rid)
     elif room["status"] == "playing":
         active_game_table(uid, rid)
-
+# 2. 실제 퇴장 처리를 담당하는 leave_room() 함수 추가 (room_page 바로 아래에 붙여넣기)
+def leave_room(uid, rid):
+    rooms, r_sha = load_json("data/rooms.json")
+    if rid in rooms:
+        room = rooms[rid]
+        # 방장이 나가거나 마지막 남은 1명이 나가면 방 자체를 삭제
+        if room["host"] == uid or len(room["players"]) <= 1:
+            del rooms[rid]
+            save_json("data/rooms.json", rooms, r_sha, f"Room {rid} closed by host {uid}")
+        else:
+            # 일반 참여자가 나가면 명단에서만 제외하고 게임 중이었다면 대기 상태로 복귀
+            if uid in room["players"]:
+                room["players"].remove(uid)
+            room["status"] = "waiting"
+            room["game_state"] = None
+            save_json("data/rooms.json", rooms, r_sha, f"{uid} left room {rid}")
+            
+    st.session_state.room_id = None
+    
 def finish_game(room, rooms, r_sha, winner):
     """게임 종료 후 점수 계산 및 각 ID의 사용자 정보(돈)에 저장"""
     mode = room.get("mode", "고스톱")
