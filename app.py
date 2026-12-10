@@ -8,39 +8,67 @@ from game_engine import GoStopEngine
 
 st.set_page_config(page_title="온라인 맞고 & 고스톱", layout="wide")
 
-# 모바일 반응형 가로 정렬 + 바닥패 겹쳐 치기 애니메이션 CSS
+# 모바일 여백 축소 + 0.8초 카드 타격 및 주인 방향 이동 애니메이션 CSS
 st.markdown("""
 <style>
-@keyframes slamCard {
-    0% { transform: scale(1.45) translateY(-25px) rotate(-8deg); opacity: 0.3; }
-    70% { transform: scale(0.95) translateY(2px) rotate(2deg); opacity: 1; }
-    100% { transform: scale(1) translateY(0) rotate(0deg); opacity: 1; }
+/* 1. 내가 먹었을 때: 부딪힌 후 아래쪽(나)으로 날아가며 사라짐 */
+@keyframes hitAndFlyDown {
+    0% { transform: scale(1.35) translateY(-18px) rotate(-6deg); opacity: 0.4; }
+    35% { transform: scale(1.0) translateY(0px) rotate(0deg); opacity: 1; }
+    50% { transform: scale(1.04) translateY(0px); opacity: 1; }
+    100% { transform: scale(0.45) translateY(115px); opacity: 0; }
 }
-.slam-effect {
-    animation: slamCard 0.45s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+/* 2. 맞고 상대(위쪽)가 먹었을 때: 부딪힌 후 위쪽으로 날아가며 사라짐 */
+@keyframes hitAndFlyUp {
+    0% { transform: scale(1.35) translateY(18px) rotate(6deg); opacity: 0.4; }
+    35% { transform: scale(1.0) translateY(0px) rotate(0deg); opacity: 1; }
+    50% { transform: scale(1.04) translateY(0px); opacity: 1; }
+    100% { transform: scale(0.45) translateY(-115px); opacity: 0; }
 }
+/* 3. 고스톱 좌측 상대가 먹었을 때: 부딪힌 후 왼쪽으로 날아가며 사라짐 */
+@keyframes hitAndFlyLeft {
+    0% { transform: scale(1.35) translateY(-15px); opacity: 0.4; }
+    35% { transform: scale(1.0) translate(0, 0); opacity: 1; }
+    50% { transform: scale(1.04) translate(0, 0); opacity: 1; }
+    100% { transform: scale(0.45) translate(-130px, -25px); opacity: 0; }
+}
+/* 4. 고스톱 우측 상대가 먹었을 때: 부딪힌 후 오른쪽으로 날아가며 사라짐 */
+@keyframes hitAndFlyRight {
+    0% { transform: scale(1.35) translateY(-15px); opacity: 0.4; }
+    35% { transform: scale(1.0) translate(0, 0); opacity: 1; }
+    50% { transform: scale(1.04) translate(0, 0); opacity: 1; }
+    100% { transform: scale(0.45) translate(130px, -25px); opacity: 0; }
+}
+
+.fly-me { animation: hitAndFlyDown 0.8s cubic-bezier(0.25, 1, 0.5, 1) forwards; }
+.fly-opp-top { animation: hitAndFlyUp 0.8s cubic-bezier(0.25, 1, 0.5, 1) forwards; }
+.fly-opp-left { animation: hitAndFlyLeft 0.8s cubic-bezier(0.25, 1, 0.5, 1) forwards; }
+.fly-opp-right { animation: hitAndFlyRight 0.8s cubic-bezier(0.25, 1, 0.5, 1) forwards; }
+
 @media (max-width: 768px) {
     .block-container {
-        padding-top: 0.8rem !important;
-        padding-left: 0.5rem !important;
-        padding-right: 0.5rem !important;
+        padding-top: 0.6rem !important;
+        padding-left: 0.4rem !important;
+        padding-right: 0.4rem !important;
     }
-    div[data-testid="stHorizontalBlock"]:has(.hand-card-marker) {
-        display: flex !important;
-        flex-direction: row !important;
-        flex-wrap: nowrap !important;
-        gap: 4px !important;
-    }
-    div[data-testid="stHorizontalBlock"]:has(.hand-card-marker) > div[data-testid="column"] {
-        width: 20% !important;
-        flex: 1 1 20% !important;
-        min-width: 0 !important;
-    }
-    div[data-testid="stHorizontalBlock"]:has(.hand-card-marker) button {
-        padding: 2px 0px !important;
-        font-size: 12px !important;
-        min-height: 28px !important;
-    }
+}
+/* 모바일/PC 공용 5열 x 2줄 손패 직접 터치 그리드 */
+.card-touch-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 6px;
+    max-width: 420px;
+    margin: 0 auto;
+}
+.card-touch-item {
+    display: block;
+    text-align: center;
+    border-radius: 6px;
+    transition: transform 0.12s ease;
+    text-decoration: none;
+}
+.card-touch-item:active, .card-touch-item:hover {
+    transform: translateY(-6px) scale(1.04);
 }
 </style>
 """, unsafe_allow_html=True)
@@ -55,7 +83,6 @@ if "last_winner" not in st.session_state:
 if "last_hb_time" not in st.session_state:
     st.session_state.last_hb_time = 0
 
-# 화투패 등급 매핑 (engine 내부 키와 연결)
 CARD_TYPES = {
     "1_1": "광", "1_2": "띠", "1_3": "피", "1_4": "피",
     "2_1": "열끗", "2_2": "띠", "2_3": "피", "2_4": "피",
@@ -81,17 +108,16 @@ def get_card_base64(card_name):
     return ""
 
 def render_captured_html(captured_dict, title_text, is_turn=False, hand_count=0, show_hand_back=False):
-    """상대편 또는 내 앞에 먹은 패를 [광 / 띠 / 끗 / 피] 순서로 나열하는 UI"""
+    """플레이어 앞 먹은 패 영역 ([광 / 띠 / 끗 / 피] 정렬)"""
     border_style = "3px solid #FFD54F" if is_turn else "1px solid rgba(255,255,255,0.25)"
     bg_color = "rgba(0, 45, 20, 0.88)" if is_turn else "rgba(0, 28, 12, 0.78)"
     turn_badge = "<span style='background:#FFD54F; color:#000; padding:2px 6px; border-radius:4px; font-size:11px; font-weight:bold; margin-left:6px;'>차례</span>" if is_turn else ""
     
     back_cards_html = ""
     if show_hand_back and hand_count > 0:
-        backs = "".join(["<div style='width:14px; height:22px; background:#B71C1C; border:1px solid #FFF; border-radius:2px; display:inline-block; margin-right:2px;'></div>" for _ in range(hand_count)])
-        back_cards_html = f"<div style='margin-top:3px; font-size:12px;'>남은 패: {backs} ({hand_count}장)</div>"
+        backs = "".join(["<div style='width:12px; height:18px; background:#B71C1C; border:1px solid #FFF; border-radius:2px; display:inline-block; margin-right:2px;'></div>" for _ in range(hand_count)])
+        back_cards_html = f"<div style='margin-top:3px; font-size:11px;'>남은 패: {backs} ({hand_count}장)</div>"
 
-    # 요청하신 순서대로 [광 / 띠 / 끗 / 피] 나열
     display_order = [("광", "광"), ("띠", "띠"), ("끗", "열끗"), ("피", "피")]
     cat_html_blocks = ""
     for label, internal_key in display_order:
@@ -100,79 +126,80 @@ def render_captured_html(captured_dict, title_text, is_turn=False, hand_count=0,
         for idx, c in enumerate(cards):
             b64 = get_card_base64(c)
             margin_left = "-15px" if idx > 0 else "0px"
-            imgs += f"<img src='data:image/png;base64,{b64}' style='width:32px; height:48px; border-radius:3px; border:1px solid #222; margin-left:{margin_left}; box-shadow: 1px 1px 3px rgba(0,0,0,0.6);'/>"
+            imgs += f"<img src='data:image/png;base64,{b64}' style='width:30px; height:45px; border-radius:3px; border:1px solid #222; margin-left:{margin_left}; box-shadow: 1px 1px 3px rgba(0,0,0,0.6);'/>"
         
         if not imgs:
             imgs = "<span style='color:rgba(255,255,255,0.3); font-size:11px;'>-</span>"
             
         cat_html_blocks += (
-            f"<div style='background:rgba(0,0,0,0.28); padding:4px 6px; border-radius:6px; min-height:64px;'>"
-            f"<div style='color:#A5D6A7; font-size:11px; font-weight:bold; margin-bottom:3px;'>{label} ({len(cards)})</div>"
+            f"<div style='background:rgba(0,0,0,0.28); padding:4px 5px; border-radius:6px; min-height:58px;'>"
+            f"<div style='color:#A5D6A7; font-size:10px; font-weight:bold; margin-bottom:2px;'>{label} ({len(cards)})</div>"
             f"<div style='display:flex; align-items:center; flex-wrap:wrap;'>{imgs}</div>"
             f"</div>"
         )
 
     return (
-        f"<div style='background:{bg_color}; border:{border_style}; border-radius:10px; padding:10px; color:white; margin-bottom:6px; box-shadow: 0 3px 8px rgba(0,0,0,0.3);'>"
-        f"<div style='font-size:14px; font-weight:bold;'>{title_text} {turn_badge}</div>"
+        f"<div style='background:{bg_color}; border:{border_style}; border-radius:10px; padding:8px 10px; color:white; margin-bottom:6px; box-shadow: 0 3px 8px rgba(0,0,0,0.3);'>"
+        f"<div style='font-size:13px; font-weight:bold;'>{title_text} {turn_badge}</div>"
         f"{back_cards_html}"
-        f"<div style='display:grid; grid-template-columns: repeat(4, 1fr); gap:5px; margin-top:6px;'>{cat_html_blocks}</div>"
+        f"<div style='display:grid; grid-template-columns: repeat(4, 1fr); gap:4px; margin-top:5px;'>{cat_html_blocks}</div>"
         f"</div>"
     )
 
-def render_center_mat_html(board_cards, deck_count, last_action=None):
-    """중앙 진녹색 화투 장판 + 바닥패 위에 낸 패가 겹쳐 쳐지는 실시간 액션 연출"""
+def render_center_mat_html(board_cards, deck_count, last_action=None, fly_dir_class="fly-me"):
+    """중앙 진녹색 화투 장판 + 0.8초 부딪힘 후 먹은 사람 방향으로 날아가는 연출"""
     action_overlay_html = ""
     if last_action:
-        actor = last_action.get("actor", "")
-        pairs = last_action.get("pairs", [])  # [(바닥패, 친패), ...]
-        msg = last_action.get("msg", "")
-        
-        pair_cards_html = ""
-        for b_card, p_card in pairs:
-            b64_b = get_card_base64(b_card)
-            b64_p = get_card_base64(p_card)
-            # 바닥패 위에 내 패가 살짝 비스듬히 겹쳐서 내려꽂히는 모습 구현
-            pair_cards_html += (
-                f"<div style='position:relative; width:72px; height:84px; display:inline-block; margin:0 6px;'>"
-                f"<img src='data:image/png;base64,{b64_b}' style='position:absolute; left:0; top:6px; width:48px; height:72px; border-radius:4px; border:1px solid #111; box-shadow: 2px 2px 5px rgba(0,0,0,0.6);'/>"
-                f"<img class='slam-effect' src='data:image/png;base64,{b64_p}' style='position:absolute; left:18px; top:0px; width:48px; height:72px; border-radius:4px; border:2px solid #FFD54F; box-shadow: 3px 4px 8px rgba(0,0,0,0.8);'/>"
-                f"</div>"
-            )
+        action_ts = last_action.get("ts", 0)
+        if time.time() - action_ts <= 0.9:
+            actor = last_action.get("actor", "")
+            pairs = last_action.get("pairs", [])
+            msg = last_action.get("msg", "")
             
-        if pair_cards_html:
-            action_overlay_html = (
-                f"<div style='background:rgba(0,0,0,0.45); border:1px solid #FFD54F; border-radius:8px; padding:6px 10px; margin-bottom:8px; text-align:center;'>"
-                f"<div style='color:#FFD54F; font-size:12px; font-weight:bold; margin-bottom:4px;'>💥 {actor}: {msg}</div>"
-                f"<div>{pair_cards_html}</div>"
-                f"</div>"
-            )
-        elif msg:
-            action_overlay_html = (
-                f"<div style='background:rgba(0,0,0,0.35); border-radius:6px; padding:4px 8px; margin-bottom:6px; text-align:center; color:#C8E6C9; font-size:12px;'>"
-                f"👉 {actor}: {msg}"
-                f"</div>"
-            )
+            pair_cards_html = ""
+            for b_card, p_card in pairs:
+                b64_b = get_card_base64(b_card)
+                b64_p = get_card_base64(p_card)
+                pair_cards_html += (
+                    f"<div class='{fly_dir_class}' style='position:relative; width:66px; height:76px; display:inline-block; margin:0 6px;'>"
+                    f"<img src='data:image/png;base64,{b64_b}' style='position:absolute; left:0; top:6px; width:44px; height:66px; border-radius:4px; border:1px solid #111; box-shadow: 2px 2px 5px rgba(0,0,0,0.6);'/>"
+                    f"<img src='data:image/png;base64,{b64_p}' style='position:absolute; left:16px; top:0px; width:44px; height:66px; border-radius:4px; border:2px solid #FFD54F; box-shadow: 3px 4px 8px rgba(0,0,0,0.8);'/>"
+                    f"</div>"
+                )
+                
+            if pair_cards_html:
+                action_overlay_html = (
+                    f"<div style='background:rgba(0,0,0,0.45); border:1px solid #FFD54F; border-radius:8px; padding:4px 8px; margin-bottom:6px; text-align:center; overflow:visible;'>"
+                    f"<div style='color:#FFD54F; font-size:11px; font-weight:bold; margin-bottom:2px;'>💥 {actor}: {msg}</div>"
+                    f"<div>{pair_cards_html}</div>"
+                    f"</div>"
+                )
+            elif msg:
+                action_overlay_html = (
+                    f"<div style='background:rgba(0,0,0,0.35); border-radius:6px; padding:4px 8px; margin-bottom:6px; text-align:center; color:#C8E6C9; font-size:11px;'>"
+                    f"👉 {actor}: {msg}"
+                    f"</div>"
+                )
 
     board_imgs = ""
     for c in board_cards:
         b64 = get_card_base64(c)
         board_imgs += (
-            f"<div style='margin:3px; text-align:center;'>"
-            f"<img src='data:image/png;base64,{b64}' style='width:48px; height:72px; border-radius:4px; border:1px solid #111; box-shadow: 1px 2px 5px rgba(0,0,0,0.5);'/>"
+            f"<div style='margin:2px; text-align:center;'>"
+            f"<img src='data:image/png;base64,{b64}' style='width:46px; height:69px; border-radius:4px; border:1px solid #111; box-shadow: 1px 2px 5px rgba(0,0,0,0.5);'/>"
             f"</div>"
         )
     if not board_imgs:
-        board_imgs = "<div style='color:#C8E6C9; padding:12px; font-size:13px;'>바닥 패가 비었습니다!</div>"
+        board_imgs = "<div style='color:#C8E6C9; padding:12px; font-size:12px;'>바닥 패가 비었습니다!</div>"
 
     return (
-        f"<div style='background: radial-gradient(circle, #1B5E20 0%, #0D3B14 100%); border: 5px solid #4E342E; border-radius: 14px; padding: 12px; box-shadow: inset 0 0 20px rgba(0,0,0,0.75); margin: 4px 0;'>"
-        f"<div style='display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;'>"
-        f"<span style='color:#E8F5E9; font-weight:bold; font-size:13px;'>🌿 바닥 장판</span>"
-        f"<span style='background:#B71C1C; color:#FFF; padding:2px 8px; border-radius:5px; border:1px solid #FFD54F; font-size:12px; font-weight:bold;'>🎴 남은 덱: {deck_count}장</span>"
+        f"<div style='background: radial-gradient(circle, #1B5E20 0%, #0D3B14 100%); border: 5px solid #4E342E; border-radius: 14px; padding: 10px; box-shadow: inset 0 0 20px rgba(0,0,0,0.75); margin: 4px 0; overflow:visible;'>"
+        f"<div style='display:flex; justify-content:space-between; align-items:center; margin-bottom:5px;'>"
+        f"<span style='color:#E8F5E9; font-weight:bold; font-size:12px;'>🌿 바닥 장판</span>"
+        f"<span style='background:#B71C1C; color:#FFF; padding:2px 8px; border-radius:5px; border:1px solid #FFD54F; font-size:11px; font-weight:bold;'>🎴 남은 덱: {deck_count}장</span>"
         f"</div>"
         f"{action_overlay_html}"
-        f"<div style='display:flex; flex-wrap:wrap; justify-content:center; align-items:center; min-height:82px;'>{board_imgs}</div>"
+        f"<div style='display:flex; flex-wrap:wrap; justify-content:center; align-items:center; min-height:76px;'>{board_imgs}</div>"
         f"</div>"
     )
 
@@ -388,8 +415,8 @@ def waiting_room_people_panel(uid, rid):
                     "go_count": engine.go_count,
                     "turn_idx": 0,
                     "move_seq": 0,
-                    "pending_choice": None,  # 바닥패 2장 이상일 때 선택 대기 상태
-                    "last_action": None     # 바닥패 위에 겹쳐 치는 연출 정보
+                    "pending_choice": None,
+                    "last_action": None
                 }
                 save_json("data/rooms.json", rooms, r_sha, f"Start {mode} game")
                 st.rerun(scope="app")
@@ -397,9 +424,9 @@ def waiting_room_people_panel(uid, rid):
             st.write("방장이 게임을 시작하기를 기다리는 중입니다...")
 
 # -----------------------------------------
-# 3-B. 실제 게임 테이블 UI
+# 3-B. 실제 게임 테이블 UI (1초 주기 빠른 정리 + 직접 터치 플레이)
 # -----------------------------------------
-@st.fragment(run_every=3)
+@st.fragment(run_every=1)
 def active_game_table(uid, rid):
     rooms, r_sha = load_json("data/rooms.json")
     room = rooms.get(rid)
@@ -418,16 +445,31 @@ def active_game_table(uid, rid):
     temp_engine.captured = gs["captured"]
     temp_engine.go_count = gs.get("go_count", {p: 0 for p in players})
 
+    # URL 쿼리 파라미터로 카드 직접 터치 감지
+    clicked_card = st.query_params.get("play_card")
+    if clicked_card:
+        del st.query_params["play_card"]
+        if current_turn_player == uid and not pending and clicked_card in gs["hands"][uid]:
+            start_play_card(gs, uid, clicked_card)
+            gs["move_seq"] = current_seq + 1
+            if not gs.get("pending_choice") and all(len(h) == 0 for h in gs["hands"].values()):
+                best_player = max(players, key=lambda p: temp_engine.calculate_score(p))
+                finish_game(room, rooms, r_sha, best_player)
+                st.rerun(scope="app")
+            else:
+                save_json("data/rooms.json", rooms, r_sha, f"{uid} played {clicked_card}")
+                st.rerun()
+
     my_idx = players.index(uid)
     opponents = players[my_idx + 1:] + players[:my_idx]
 
     # 상단 턴 안내
     if current_turn_player == uid:
-        st.success(f"👉 **당신의 차례입니다!** (스톱 기준: {stop_target}점)")
+        st.success(f"👉 **당신의 차례입니다!** 아래 내 손패 그림을 직접 터치해서 내세요. (스톱 기준: {stop_target}점)")
     else:
         st.info(f"⏳ **{current_turn_player}**님의 차례입니다... (스톱 기준: {stop_target}점)")
 
-    # [신규 기능] 바닥에 같은 월 패가 2장 이상 있을 때 선택 UI!
+    # 바닥에 같은 월 패가 2장 이상 있을 때 선택 UI
     if pending and pending["player"] == uid:
         st.warning(f"🎯 바닥에 같은 월 패가 **{len(pending['options'])}장** 있습니다! 가져올 패를 선택하세요:")
         opt_cols = st.columns(len(pending["options"]))
@@ -437,7 +479,6 @@ def active_game_table(uid, rid):
                 if st.button("이 패 먹기", key=f"choose_{opt_card}_{idx}", type="primary"):
                     resolve_pending_choice(gs, uid, opt_card)
                     gs["move_seq"] = current_seq + 1
-                    
                     if not gs.get("pending_choice") and all(len(h) == 0 for h in gs["hands"].values()):
                         best_player = max(players, key=lambda p: temp_engine.calculate_score(p))
                         finish_game(room, rooms, r_sha, best_player)
@@ -455,12 +496,24 @@ def active_game_table(uid, rid):
             gs["go_count"][uid] = gs.get("go_count", {}).get(uid, 0) + 1
             gs["turn_idx"] = (gs["turn_idx"] + 1) % len(players)
             gs["move_seq"] = current_seq + 1
-            gs["last_action"] = {"actor": uid, "pairs": [], "msg": f"{gs['go_count'][uid]}고(GO)를 외쳤습니다!"}
+            gs["last_action"] = {"actor": uid, "pairs": [], "msg": f"{gs['go_count'][uid]}고(GO)를 외쳤습니다!", "ts": time.time()}
             save_json("data/rooms.json", rooms, r_sha, f"{uid} called GO")
             st.rerun()
         if g_col2.button("🛑 스톱 (STOP - 게임 종료 및 정산)"):
             finish_game(room, rooms, r_sha, uid)
             st.rerun(scope="app")
+
+    # 먹은 패가 어느 방향(나/위/좌/우)으로 날아갈지 계산
+    last_act = gs.get("last_action")
+    actor_id = last_act.get("actor") if last_act else None
+    if actor_id == uid:
+        fly_dir = "fly-me"
+    elif len(opponents) == 1:
+        fly_dir = "fly-opp-top"
+    elif len(opponents) >= 2 and actor_id == opponents[0]:
+        fly_dir = "fly-opp-left"
+    else:
+        fly_dir = "fly-opp-right"
 
     # ==========================================================
     # 테이블 배치: 맞고(상하) vs 고스톱(좌·우·하)
@@ -479,7 +532,7 @@ def active_game_table(uid, rid):
             ),
             unsafe_allow_html=True
         )
-        st.markdown(render_center_mat_html(gs["board"], len(gs["deck"]), gs.get("last_action")), unsafe_allow_html=True)
+        st.markdown(render_center_mat_html(gs["board"], len(gs["deck"]), last_act, fly_dir), unsafe_allow_html=True)
     else:
         left_opp, right_opp = opponents[0], opponents[1]
         col_left, col_center, col_right = st.columns([1.1, 1.8, 1.1])
@@ -496,7 +549,7 @@ def active_game_table(uid, rid):
                 unsafe_allow_html=True
             )
         with col_center:
-            st.markdown(render_center_mat_html(gs["board"], len(gs["deck"]), gs.get("last_action")), unsafe_allow_html=True)
+            st.markdown(render_center_mat_html(gs["board"], len(gs["deck"]), last_act, fly_dir), unsafe_allow_html=True)
         with col_right:
             r_score = temp_engine.calculate_score(right_opp)
             r_go = gs.get("go_count", {}).get(right_opp, 0)
@@ -521,45 +574,36 @@ def active_game_table(uid, rid):
         unsafe_allow_html=True
     )
 
-    # 내 손패 (5장 × 2줄 반응형)
-    st.markdown("##### 🃏 내 손패")
+    # 모바일/PC 공용 5열 x 2줄 카드 직접 터치 UI
+    st.markdown("##### 🃏 내 손패 (카드를 터치해서 내기)")
     my_hand = gs["hands"][uid]
-    for row_start in range(0, len(my_hand), 5):
-        row_cards = my_hand[row_start:row_start + 5]
-        h_cols = st.columns(5)
-        for idx, card in enumerate(row_cards):
-            real_idx = row_start + idx
-            with h_cols[idx]:
-                b64 = get_card_base64(card)
-                st.markdown(
-                    f"<div class='hand-card-marker' style='text-align:center; margin-bottom:2px;'>"
-                    f"<img src='data:image/png;base64,{b64}' style='width:100%; max-width:64px; border-radius:4px; border:1px solid #222;'/>"
-                    f"</div>",
-                    unsafe_allow_html=True
-                )
-                # 선택 대기(pending) 중이 아닐 때만 패 내기 버튼 활성화
-                if current_turn_player == uid and not pending:
-                    if st.button("내기", key=f"play_{card}_{real_idx}", use_container_width=True):
-                        start_play_card(gs, uid, card)
-                        gs["move_seq"] = current_seq + 1
-                        
-                        if not gs.get("pending_choice") and all(len(h) == 0 for h in gs["hands"].values()):
-                            best_player = max(players, key=lambda p: temp_engine.calculate_score(p))
-                            finish_game(room, rooms, r_sha, best_player)
-                            st.rerun(scope="app")
-                        else:
-                            save_json("data/rooms.json", rooms, r_sha, f"{uid} played {card}")
-                            st.rerun()
+    can_play = (current_turn_player == uid and not pending)
+    
+    hand_items_html = ""
+    for card in my_hand:
+        b64 = get_card_base64(card)
+        if can_play:
+            hand_items_html += (
+                f"<a href='?play_card={card}' target='_self' class='card-touch-item'>"
+                f"<img src='data:image/png;base64,{b64}' style='width:100%; border-radius:6px; border:2px solid #FFD54F; box-shadow: 0 3px 6px rgba(0,0,0,0.4);'/>"
+                f"</a>"
+            )
+        else:
+            hand_items_html += (
+                f"<div class='card-touch-item' style='opacity:0.75;'>"
+                f"<img src='data:image/png;base64,{b64}' style='width:100%; border-radius:6px; border:1px solid #333;'/>"
+                f"</div>"
+            )
+            
+    st.markdown(f"<div class='card-touch-grid'>{hand_items_html}</div>", unsafe_allow_html=True)
 
 # -----------------------------------------
 # 턴 진행 및 2장 이상 바닥패 선택 로직
 # -----------------------------------------
 def start_play_card(gs, uid, played_card):
-    """1단계: 손패에서 카드를 냈을 때 처리 (2장 매칭 시 선택 대기 전환)"""
     gs["hands"][uid].remove(played_card)
-    gs["last_action"] = {"actor": uid, "pairs": [], "msg": ""}
+    gs["last_action"] = {"actor": uid, "pairs": [], "msg": "", "ts": time.time()}
 
-    # 보너스 패인 경우
     if played_card.startswith("bonus"):
         add_to_captured(gs["captured"], uid, [played_card])
         if gs["deck"]:
@@ -582,7 +626,6 @@ def start_play_card(gs, uid, played_card):
         gs["last_action"]["msg"] = f"{p_month}월 패를 쳤습니다!"
         draw_from_deck_step(gs, uid)
     elif len(matched) == 2:
-        # 바닥에 같은 월 패가 2장 있을 때 -> 사용자에게 선택권 부여!
         gs["pending_choice"] = {
             "stage": "hand",
             "player": uid,
@@ -591,7 +634,6 @@ def start_play_card(gs, uid, played_card):
         }
         gs["last_action"]["msg"] = f"{p_month}월 바닥패 2장 중 선택 대기 중..."
     else:
-        # 바닥에 3장 깔려있던 경우(뻑/폭탄) -> 4장 싹쓸이!
         for t in matched:
             gs["board"].remove(t)
         add_to_captured(gs["captured"], uid, [played_card] + matched)
@@ -600,7 +642,6 @@ def start_play_card(gs, uid, played_card):
         draw_from_deck_step(gs, uid)
 
 def draw_from_deck_step(gs, uid):
-    """2단계: 중앙 덱에서 한 장 뒤집기 처리"""
     if not gs["deck"]:
         gs["turn_idx"] = (gs["turn_idx"] + 1) % len(gs["players"])
         return
@@ -626,7 +667,6 @@ def draw_from_deck_step(gs, uid):
         gs["last_action"]["msg"] += f" + 덱에서도 {d_month}월 획득!"
         gs["turn_idx"] = (gs["turn_idx"] + 1) % len(gs["players"])
     elif len(matched) == 2:
-        # 뒤집은 패가 바닥의 2장과 맞을 때도 선택권 부여!
         gs["pending_choice"] = {
             "stage": "deck",
             "player": uid,
@@ -641,7 +681,6 @@ def draw_from_deck_step(gs, uid):
         gs["turn_idx"] = (gs["turn_idx"] + 1) % len(gs["players"])
 
 def resolve_pending_choice(gs, uid, chosen_board_card):
-    """사용자가 2장 중 1장을 골랐을 때 마무리 처리"""
     pending = gs["pending_choice"]
     played_card = pending["played_card"]
     stage = pending["stage"]
@@ -651,15 +690,14 @@ def resolve_pending_choice(gs, uid, chosen_board_card):
     add_to_captured(gs["captured"], uid, [played_card, chosen_board_card])
     
     if not gs.get("last_action"):
-        gs["last_action"] = {"actor": uid, "pairs": [], "msg": ""}
+        gs["last_action"] = {"actor": uid, "pairs": [], "msg": "", "ts": time.time()}
     gs["last_action"]["pairs"].append((chosen_board_card, played_card))
     gs["last_action"]["msg"] = f"{get_month(played_card)}월 패를 선택해 먹었습니다!"
+    gs["last_action"]["ts"] = time.time()
 
     if stage == "hand":
-        # 손패 선택을 끝냈으므로 이제 덱에서 한 장 뒤집는 단계로 진행
         draw_from_deck_step(gs, uid)
     else:
-        # 덱에서 뒤집은 패 선택까지 끝났으므로 다음 사람에게 턴 넘김
         gs["turn_idx"] = (gs["turn_idx"] + 1) % len(gs["players"])
 
 # -----------------------------------------
