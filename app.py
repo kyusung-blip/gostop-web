@@ -45,7 +45,6 @@ def get_card_base64(card_name):
             return base64.b64encode(f.read()).decode()
     return ""
 
-# 기본 글로벌 CSS (애니메이션 + 모바일 레이아웃 + 팝업 내부 가로 정렬)
 st.markdown("""
 <style>
 @keyframes hitAndFlyDown {
@@ -115,7 +114,6 @@ div[data-testid="stHorizontalBlock"]:has(.hand-card-anchor) > div[data-testid="c
 """, unsafe_allow_html=True)
 
 def build_hand_css(my_hand, can_play):
-    """손패 이미지 버튼 스타일 CSS 문자열 생성"""
     rules = []
     for idx, card in enumerate(my_hand):
         b64 = get_card_base64(card)
@@ -188,37 +186,39 @@ def render_captured_html(captured_dict, title_text, is_turn=False, hand_count=0,
         f"</div>"
     )
 
-def render_center_mat_html(board_cards, deck_count, last_action=None, fly_dir_class="fly-me", show_anim=False):
+def render_center_mat_html(board_cards, deck_count, last_action=None, fly_dir_class="fly-me"):
     action_overlay_html = ""
-    if show_anim and last_action:
-        actor = last_action.get("actor", "")
-        pairs = last_action.get("pairs", [])
-        msg = last_action.get("msg", "")
-        
-        pair_cards_html = ""
-        for b_card, p_card in pairs:
-            b64_b = get_card_base64(b_card)
-            b64_p = get_card_base64(p_card)
-            pair_cards_html += (
-                f"<div class='{fly_dir_class}' style='position:relative; width:66px; height:76px; display:inline-block; margin:0 6px;'>"
-                f"<img src='data:image/png;base64,{b64_b}' style='position:absolute; left:0; top:6px; width:44px; height:66px; border-radius:4px; border:1px solid #111; box-shadow: 2px 2px 5px rgba(0,0,0,0.6);'/>"
-                f"<img src='data:image/png;base64,{b64_p}' style='position:absolute; left:16px; top:0px; width:44px; height:66px; border-radius:4px; border:2px solid #FFD54F; box-shadow: 3px 4px 8px rgba(0,0,0,0.8);'/>"
-                f"</div>"
-            )
+    if last_action:
+        action_ts = last_action.get("ts", 0)
+        if time.time() - action_ts <= 2.2:
+            actor = last_action.get("actor", "")
+            pairs = last_action.get("pairs", [])
+            msg = last_action.get("msg", "")
             
-        if pair_cards_html:
-            action_overlay_html = (
-                f"<div style='background:rgba(0,0,0,0.45); border:1px solid #FFD54F; border-radius:8px; padding:4px 8px; margin-bottom:6px; text-align:center; overflow:visible;'>"
-                f"<div style='color:#FFD54F; font-size:11px; font-weight:bold; margin-bottom:2px;'>💥 {actor}: {msg}</div>"
-                f"<div>{pair_cards_html}</div>"
-                f"</div>"
-            )
-        elif msg:
-            action_overlay_html = (
-                f"<div style='background:rgba(0,0,0,0.35); border-radius:6px; padding:4px 8px; margin-bottom:6px; text-align:center; color:#C8E6C9; font-size:11px;'>"
-                f"👉 {actor}: {msg}"
-                f"</div>"
-            )
+            pair_cards_html = ""
+            for b_card, p_card in pairs:
+                b64_b = get_card_base64(b_card)
+                b64_p = get_card_base64(p_card)
+                pair_cards_html += (
+                    f"<div class='{fly_dir_class}' style='position:relative; width:66px; height:76px; display:inline-block; margin:0 6px;'>"
+                    f"<img src='data:image/png;base64,{b64_b}' style='position:absolute; left:0; top:6px; width:44px; height:66px; border-radius:4px; border:1px solid #111; box-shadow: 2px 2px 5px rgba(0,0,0,0.6);'/>"
+                    f"<img src='data:image/png;base64,{b64_p}' style='position:absolute; left:16px; top:0px; width:44px; height:66px; border-radius:4px; border:2px solid #FFD54F; box-shadow: 3px 4px 8px rgba(0,0,0,0.8);'/>"
+                    f"</div>"
+                )
+                
+            if pair_cards_html:
+                action_overlay_html = (
+                    f"<div style='background:rgba(0,0,0,0.45); border:1px solid #FFD54F; border-radius:8px; padding:4px 8px; margin-bottom:6px; text-align:center; overflow:visible;'>"
+                    f"<div style='color:#FFD54F; font-size:11px; font-weight:bold; margin-bottom:2px;'>💥 {actor}: {msg}</div>"
+                    f"<div>{pair_cards_html}</div>"
+                    f"</div>"
+                )
+            elif msg:
+                action_overlay_html = (
+                    f"<div style='background:rgba(0,0,0,0.35); border-radius:6px; padding:4px 8px; margin-bottom:6px; text-align:center; color:#C8E6C9; font-size:11px;'>"
+                    f"👉 {actor}: {msg}"
+                    f"</div>"
+                )
 
     board_imgs = ""
     for c in board_cards:
@@ -263,25 +263,64 @@ def add_to_captured(captured_dict, player, cards):
 # -----------------------------------------
 # 1. 로그인 화면
 # -----------------------------------------
+# -----------------------------------------
+# 1. 로그인 & 아이디 생성 화면
+# -----------------------------------------
 def login_page():
     st.title("🎴 온라인 맞고 & 고스톱")
-    with st.form("login_form"):
-        uid = st.text_input("아이디 (ID)")
-        upw = st.text_input("비밀번호 (PW)", type="password")
-        submitted = st.form_submit_button("로그인")
-        
-        if submitted:
-            users, sha = load_json("data/users.json")
-            if uid in users and users[uid]["pw"] == upw:
-                st.session_state.user_id = uid
-                st.query_params["u"] = uid
-                now = time.time()
-                users[uid]["last_seen"] = now
-                st.session_state.last_hb_time = now
-                save_json("data/users.json", users, sha, f"Login: {uid}")
-                st.rerun()
-            else:
-                st.error("아이디 또는 비밀번호가 일치하지 않습니다.")
+    tab_login, tab_signup = st.tabs(["🔑 로그인", "✨ 아이디 생성"])
+
+    with tab_login:
+        with st.form("login_form"):
+            uid = st.text_input("아이디 (ID)").strip()
+            upw = st.text_input("비밀번호 (PW)", type="password")
+            submitted = st.form_submit_button("로그인", type="primary", use_container_width=True)
+            
+            if submitted:
+                users, sha = load_json("data/users.json")
+                if uid in users and users[uid]["pw"] == upw:
+                    st.session_state.user_id = uid
+                    st.query_params["u"] = uid
+                    now = time.time()
+                    users[uid]["last_seen"] = now
+                    st.session_state.last_hb_time = now
+                    save_json("data/users.json", users, sha, f"Login: {uid}")
+                    st.rerun()
+                else:
+                    st.error("아이디 또는 비밀번호가 일치하지 않습니다.")
+
+    with tab_signup:
+        with st.form("signup_form"):
+            new_uid = st.text_input("새 아이디 입력").strip()
+            new_upw = st.text_input("새 비밀번호 입력", type="password")
+            new_upw_confirm = st.text_input("비밀번호 확인", type="password")
+            created = st.form_submit_button("아이디 생성 및 저장 (기본 10만 원 지급)", type="primary", use_container_width=True)
+
+            if created:
+                if not new_uid or not new_upw:
+                    st.warning("아이디와 비밀번호를 모두 입력해 주세요.")
+                elif new_upw != new_upw_confirm:
+                    st.error("비밀번호가 서로 일치하지 않습니다.")
+                else:
+                    users, sha = load_json("data/users.json")
+                    if new_uid in users:
+                        st.error("이미 존재하는 아이디입니다. 다른 아이디를 입력해 주세요.")
+                    else:
+                        existing_ids = list(users.keys())
+                        # 기존 유저들의 친구 목록에도 새 유저를 상호 추가해 바로 초대 가능하도록 연결
+                        for ex_id in existing_ids:
+                            if new_uid not in users[ex_id].get("friends", []):
+                                users[ex_id].setdefault("friends", []).append(new_uid)
+
+                        users[new_uid] = {
+                            "pw": new_upw,
+                            "money": 100000,
+                            "friends": existing_ids,
+                            "invite": None,
+                            "last_seen": 0
+                        }
+                        save_json("data/users.json", users, sha, f"Create user: {new_uid}")
+                        st.success(f"🎉 **{new_uid}** 계정이 생성되었습니다! (기본 머니 100,000원 지급 완료) 왼쪽 [로그인] 탭에서 로그인해 주세요.")
 
 # -----------------------------------------
 # 2. 로비 화면
@@ -506,30 +545,38 @@ def open_card_choice_popup(uid, rid):
                     st.rerun(scope="fragment")
 
 # -----------------------------------------
-# 3-B. 독립 슬롯 기반 부분 렌더링 게임 테이블
-# (전체 페이지 재부팅 없이 상대패 / 바닥장판 / 내바닥패 / 손패 구역만 개별 업데이트)
+# 상대 차례일 때만 백그라운드로 변화를 감지하는 무깜빡임 감시기
 # -----------------------------------------
 @st.fragment(run_every=2.5)
-def active_game_table_zone_renderer(uid, rid):
-    # 1. 게임 테이블 전용 독립 슬롯 6개를 처음 1회만 생성해 세션에 고정
-    if "zone_slots" not in st.session_state or st.session_state.get("zone_rid") != rid:
-        st.session_state.zone_rid = rid
-        st.session_state.zone_slots = {
-            "banner": st.empty(),      # 상단 턴/고스톱 안내 배너 슬롯
-            "opponent": st.empty(),    # 구역 1: 상대편 패 슬롯
-            "board": st.empty(),       # 구역 2: 바닥 장판 슬롯
-            "my_captured": st.empty(), # 구역 3: 내 바닥패(먹은 패) 슬롯
-            "my_hand": st.empty(),     # 구역 4: 내 손패 슬롯
-        }
-        st.session_state.rendered_hashes = {}
+def opponent_turn_watcher(uid, rid, is_my_turn):
+    if is_my_turn:
+        return
+    
+    rooms, _ = load_json("data/rooms.json")
+    room = rooms.get(rid)
+    if not room or room["status"] != "playing":
+        st.rerun(scope="app")
+        
+    server_seq = room["game_state"].get("move_seq", 0)
+    if server_seq != st.session_state.known_seq:
+        st.session_state.known_seq = server_seq
+        st.rerun(scope="fragment")
 
-    slots = st.session_state.zone_slots
-    r_hashes = st.session_state.rendered_hashes
+# -----------------------------------------
+# 3-B. 게임 테이블 영역 (구역별 독립 슬롯 렌더링)
+# -----------------------------------------
+@st.fragment
+def active_game_table(uid, rid):
+    # 매 렌더 시 새로운 슬롯 5개를 만들어 DOM 끊김 방지
+    slot_banner = st.empty()
+    slot_opponent = st.empty()
+    slot_board = st.empty()
+    slot_my_captured = st.empty()
+    slot_my_hand = st.empty()
 
     rooms, r_sha = load_json("data/rooms.json")
     room = rooms.get(rid)
     if not room or room["status"] != "playing":
-        st.session_state.pop("zone_slots", None)
         st.rerun(scope="app")
 
     gs = room["game_state"]
@@ -539,16 +586,12 @@ def active_game_table_zone_renderer(uid, rid):
     is_my_turn = (current_turn_player == uid)
     stop_target = 7 if mode == "맞고" else 3
     current_seq = gs.get("move_seq", 0)
+    st.session_state.known_seq = current_seq
     pending = gs.get("pending_choice")
 
-    # 2. 데이터 변화가 전혀 없으면(상대방 선택 대기 중 등) 아무 구역도 다시 그리지 않고 즉시 대기!
-    seq_changed = (current_seq != st.session_state.known_seq)
-    if not seq_changed and r_hashes:
-        return
+    # 상대 차례일 때만 조용히 감시하는 워처 배치
+    opponent_turn_watcher(uid, rid, is_my_turn)
 
-    st.session_state.known_seq = current_seq
-
-    # 내가 2장 중 선택해야 하는 상태라면 중앙 팝업창 오픈
     if pending and pending["player"] == uid:
         open_card_choice_popup(uid, rid)
 
@@ -560,8 +603,8 @@ def active_game_table_zone_renderer(uid, rid):
     opponents = players[my_idx + 1:] + players[:my_idx]
     my_score = temp_engine.calculate_score(uid)
 
-    # [슬롯 0: 상단 턴 및 고/스톱 배너]
-    with slots["banner"].container():
+    # 1) 상단 턴 및 고/스톱 배너 슬롯
+    with slot_banner.container():
         if is_my_turn:
             st.success(f"👉 **당신의 차례입니다!** 낼 화투패 그림을 직접 터치하세요. (스톱 기준: {stop_target}점)")
         else:
@@ -579,56 +622,52 @@ def active_game_table_zone_renderer(uid, rid):
                 st.rerun(scope="fragment")
             if g_col2.button("🛑 스톱 (STOP - 게임 종료)", use_container_width=True):
                 finish_game(room, rooms, r_sha, uid)
-                st.session_state.pop("zone_slots", None)
                 st.rerun(scope="app")
 
-    # [슬롯 1: 상대편 패 구역] - 상대편 데이터나 차례가 바뀌었을 때만 갱신!
-    opp_state_sig = str([(o, gs["captured"][o], len(gs["hands"][o]), current_turn_player == o) for o in opponents])
-    if r_hashes.get("opponent") != opp_state_sig:
-        r_hashes["opponent"] = opp_state_sig
-        with slots["opponent"].container():
-            if mode == "맞고" or len(opponents) == 1:
-                opp = opponents[0]
-                opp_score = temp_engine.calculate_score(opp)
-                opp_go = gs.get("go_count", {}).get(opp, 0)
-                opp_title = f"👤 상대편: {opp} | 점수: {opp_score}점" + (f" ({opp_go}고)" if opp_go > 0 else "")
+    # 2) 상대편 패 슬롯
+    with slot_opponent.container():
+        if mode == "맞고" or len(opponents) == 1:
+            opp = opponents[0]
+            opp_score = temp_engine.calculate_score(opp)
+            opp_go = gs.get("go_count", {}).get(opp, 0)
+            opp_title = f"👤 상대편: {opp} | 점수: {opp_score}점" + (f" ({opp_go}고)" if opp_go > 0 else "")
+            st.markdown(
+                render_captured_html(
+                    gs["captured"][opp], opp_title,
+                    is_turn=(current_turn_player == opp),
+                    hand_count=len(gs["hands"][opp]), show_hand_back=True
+                ),
+                unsafe_allow_html=True
+            )
+        else:
+            left_opp, right_opp = opponents[0], opponents[1]
+            col_left, col_right = st.columns(2)
+            with col_left:
+                l_score = temp_engine.calculate_score(left_opp)
+                l_go = gs.get("go_count", {}).get(left_opp, 0)
+                l_title = f"👈 좌측: {left_opp} ({l_score}점)" + (f" [{l_go}고]" if l_go > 0 else "")
                 st.markdown(
                     render_captured_html(
-                        gs["captured"][opp], opp_title,
-                        is_turn=(current_turn_player == opp),
-                        hand_count=len(gs["hands"][opp]), show_hand_back=True
+                        gs["captured"][left_opp], l_title,
+                        is_turn=(current_turn_player == left_opp),
+                        hand_count=len(gs["hands"][left_opp]), show_hand_back=True
                     ),
                     unsafe_allow_html=True
                 )
-            else:
-                left_opp, right_opp = opponents[0], opponents[1]
-                col_left, col_right = st.columns(2)
-                with col_left:
-                    l_score = temp_engine.calculate_score(left_opp)
-                    l_go = gs.get("go_count", {}).get(left_opp, 0)
-                    l_title = f"👈 좌측: {left_opp} ({l_score}점)" + (f" [{l_go}고]" if l_go > 0 else "")
-                    st.markdown(
-                        render_captured_html(
-                            gs["captured"][left_opp], l_title,
-                            is_turn=(current_turn_player == left_opp),
-                            hand_count=len(gs["hands"][left_opp]), show_hand_back=True
-                        ),
-                        unsafe_allow_html=True
-                    )
-                with col_right:
-                    r_score = temp_engine.calculate_score(right_opp)
-                    r_go = gs.get("go_count", {}).get(right_opp, 0)
-                    r_title = f"👉 우측: {right_opp} ({r_score}점)" + (f" [{r_go}고]" if r_go > 0 else "")
-                    st.markdown(
-                        render_captured_html(
-                            gs["captured"][right_opp], r_title,
-                            is_turn=(current_turn_player == right_opp),
-                            hand_count=len(gs["hands"][right_opp]), show_hand_back=True
-                        ),
-                        unsafe_allow_html=True
-                    )
+            with col_right:
+                r_score = temp_engine.calculate_score(right_opp)
+                r_go = gs.get("go_count", {}).get(right_opp, 0)
+                r_title = f"👉 우측: {right_opp} ({r_score}점)" + (f" [{r_go}고]" if r_go > 0 else "")
+                st.markdown(
+                    render_captured_html(
+                        gs["captured"][right_opp], r_title,
+                        is_turn=(current_turn_player == right_opp),
+                        hand_count=len(gs["hands"][right_opp]), show_hand_back=True
+                    ),
+                    unsafe_allow_html=True
+                )
 
-    # [슬롯 2: 바닥 장판 구역] - 바닥패, 덱 수, 또는 방금 친 타격 애니메이션이 있을 때 갱신!
+    # 3) 바닥 장판 슬롯
     last_act = gs.get("last_action")
     actor_id = last_act.get("actor") if last_act else None
     if actor_id == uid:
@@ -640,62 +679,50 @@ def active_game_table_zone_renderer(uid, rid):
     else:
         fly_dir = "fly-opp-right"
 
-    show_anim = bool(last_act and (time.time() - last_act.get("ts", 0) <= 2.5))
-    board_sig = f"{gs['board']}_{len(gs['deck'])}_{current_seq}"
-    if r_hashes.get("board") != board_sig:
-        r_hashes["board"] = board_sig
-        slots["board"].markdown(
-            render_center_mat_html(gs["board"], len(gs["deck"]), last_act, fly_dir, show_anim=show_anim),
-            unsafe_allow_html=True
-        )
+    slot_board.markdown(
+        render_center_mat_html(gs["board"], len(gs["deck"]), last_act, fly_dir),
+        unsafe_allow_html=True
+    )
 
-    # [슬롯 3: 내 바닥패(먹은 패) 구역] - 내 먹은 패나 차례가 바뀌었을 때만 갱신!
-    my_cap_sig = f"{gs['captured'][uid]}_{is_my_turn}_{my_score}"
-    if r_hashes.get("my_captured") != my_cap_sig:
-        r_hashes["my_captured"] = my_cap_sig
-        my_go = gs.get("go_count", {}).get(uid, 0)
-        my_title = f"🙋‍♂️ 나 ({uid}) | 현재 점수: {my_score}점" + (f" ({my_go}고)" if my_go > 0 else "")
-        slots["my_captured"].markdown(
-            render_captured_html(
-                gs["captured"][uid], my_title,
-                is_turn=is_my_turn, show_hand_back=False
-            ),
-            unsafe_allow_html=True
-        )
+    # 4) 내 바닥패(먹은 패) 슬롯
+    my_go = gs.get("go_count", {}).get(uid, 0)
+    my_title = f"🙋‍♂️ 나 ({uid}) | 현재 점수: {my_score}점" + (f" ({my_go}고)" if my_go > 0 else "")
+    slot_my_captured.markdown(
+        render_captured_html(
+            gs["captured"][uid], my_title,
+            is_turn=is_my_turn, show_hand_back=False
+        ),
+        unsafe_allow_html=True
+    )
 
-    # [슬롯 4: 내 손패 구역] - 내 손패 목록이나 터치 가능 여부가 바뀌었을 때만 갱신!
-    my_hand = gs["hands"][uid]
-    can_play = (is_my_turn and not pending)
-    my_hand_sig = f"{my_hand}_{can_play}"
-    if r_hashes.get("my_hand") != my_hand_sig:
-        r_hashes["my_hand"] = my_hand_sig
-        with slots["my_hand"].container():
-            st.markdown("##### 🃏 내 손패")
-            st.markdown(build_hand_css(my_hand, can_play), unsafe_allow_html=True)
+    # 5) 내 손패 슬롯
+    with slot_my_hand.container():
+        st.markdown("##### 🃏 내 손패")
+        my_hand = gs["hands"][uid]
+        can_play = (is_my_turn and not pending)
+        st.markdown(build_hand_css(my_hand, can_play), unsafe_allow_html=True)
 
-            for row_start in range(0, len(my_hand), 5):
-                row_cards = my_hand[row_start:row_start + 5]
-                h_cols = st.columns(5)
-                for idx in range(5):
-                    with h_cols[idx]:
-                        if idx < len(row_cards):
-                            card = row_cards[idx]
-                            real_idx = row_start + idx
-                            st.markdown("<div class='hand-card-anchor'></div>", unsafe_allow_html=True)
-                            if st.button(" ", key=f"hand_btn_{real_idx}", disabled=not can_play):
-                                start_play_card(gs, uid, card)
-                                gs["move_seq"] = current_seq + 1
-                                if not gs.get("pending_choice") and all(len(h) == 0 for h in gs["hands"].values()):
-                                    best_player = max(players, key=lambda p: temp_engine.calculate_score(p))
-                                    finish_game(room, rooms, r_sha, best_player)
-                                    st.session_state.pop("zone_slots", None)
-                                    st.rerun(scope="app")
-                                else:
-                                    save_json("data/rooms.json", rooms, r_sha, f"{uid} played {card}")
-                                    # 전체 페이지 재부팅(scope="app") 대신 게임 존 프래그먼트만 즉시 부분 갱신!
-                                    st.rerun(scope="fragment")
-                        else:
-                            st.markdown("<div class='hand-card-anchor'></div>", unsafe_allow_html=True)
+        for row_start in range(0, len(my_hand), 5):
+            row_cards = my_hand[row_start:row_start + 5]
+            h_cols = st.columns(5)
+            for idx in range(5):
+                with h_cols[idx]:
+                    if idx < len(row_cards):
+                        card = row_cards[idx]
+                        real_idx = row_start + idx
+                        st.markdown("<div class='hand-card-anchor'></div>", unsafe_allow_html=True)
+                        if st.button(" ", key=f"hand_btn_{real_idx}", disabled=not can_play):
+                            start_play_card(gs, uid, card)
+                            gs["move_seq"] = current_seq + 1
+                            if not gs.get("pending_choice") and all(len(h) == 0 for h in gs["hands"].values()):
+                                best_player = max(players, key=lambda p: temp_engine.calculate_score(p))
+                                finish_game(room, rooms, r_sha, best_player)
+                                st.rerun(scope="app")
+                            else:
+                                save_json("data/rooms.json", rooms, r_sha, f"{uid} played {card}")
+                                st.rerun(scope="fragment")
+                    else:
+                        st.markdown("<div class='hand-card-anchor'></div>", unsafe_allow_html=True)
 
 # -----------------------------------------
 # 턴 진행 및 2장 이상 바닥패 선택 로직
@@ -801,7 +828,7 @@ def resolve_pending_choice(gs, uid, chosen_board_card):
         gs["turn_idx"] = (gs["turn_idx"] + 1) % len(gs["players"])
 
 # -----------------------------------------
-# 3. 방 메인 프레임 & 퇴장 처리 (한 번만 그려지고 유지됨)
+# 3. 방 메인 프레임 & 퇴장 처리
 # -----------------------------------------
 def room_page():
     uid = st.session_state.user_id
@@ -827,11 +854,10 @@ def room_page():
     st.divider()
 
     if room["status"] == "waiting":
-        st.session_state.pop("zone_slots", None)
         st.session_state.known_seq = -1
         waiting_room_people_panel(uid, rid)
     elif room["status"] == "playing":
-        active_game_table_zone_renderer(uid, rid)
+        active_game_table(uid, rid)
 
 def leave_room(uid, rid):
     rooms, r_sha = load_json("data/rooms.json")
@@ -847,7 +873,6 @@ def leave_room(uid, rid):
             room["game_state"] = None
             save_json("data/rooms.json", rooms, r_sha, f"{uid} left room {rid}")
     st.session_state.room_id = None
-    st.session_state.pop("zone_slots", None)
     if "r" in st.query_params:
         del st.query_params["r"]
 
