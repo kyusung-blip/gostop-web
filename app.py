@@ -2,6 +2,8 @@ import os
 import json
 import time
 import uuid
+import asyncio
+import random
 from typing import Dict, List
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
 from fastapi.staticfiles import StaticFiles
@@ -35,6 +37,8 @@ CARD_TYPES = {
     "bonus_2": "피", "bonus_3": "피"
 }
 
+AI_PREFIX = "🤖컴퓨터"
+
 ROOMS: Dict[str, dict] = {}
 ONLINE_USERS: Dict[str, float] = {}
 PENDING_INVITES: Dict[str, dict] = {}
@@ -43,6 +47,10 @@ LAST_WINNERS: Dict[str, str] = {}
 class AuthRequest(BaseModel):
     uid: str
     pw: str
+
+class AddFriendRequest(BaseModel):
+    uid: str
+    target_uid: str
 
 class CreateRoomRequest(BaseModel):
     uid: str
@@ -57,6 +65,9 @@ class InviteRequest(BaseModel):
     from_uid: str
     to_uid: str
     room_id: str
+
+def is_ai(uid: str) -> bool:
+    return uid.startswith(AI_PREFIX)
 
 # -----------------------------------------
 # WebSocket 실시간 연결 관리자
@@ -99,6 +110,19 @@ manager = RoomConnectionManager()
 def get_month(card_str: str) -> str:
     return card_str.split("_")[0]
 
+def card_priority(card_str: str) -> int:
+    """중간 난이도 AI용 카드 가치 평가 점수"""
+    if card_str in ("bonus_2", "bonus_3", "11_4", "12_4", "9_1"):
+        return 35  # 쌍피/국진
+    c_type = CARD_TYPES.get(card_str, "피")
+    if c_type == "광":
+        return 50
+    if c_type == "열끗":
+        return 40 if card_str in ("2_1", "4_1", "8_2") else 30  # 고도리 우선
+    if c_type == "띠":
+        return 25
+    return 10
+
 def add_to_captured(captured_dict: dict, player: str, cards: List[str]):
     for c in cards:
         c_type = CARD_TYPES.get(c, "피")
@@ -111,7 +135,6 @@ def calc_player_score(room: dict, gs: dict, uid: str) -> int:
     return engine.calculate_score(uid)
 
 def init_new_game(room_id: str, room: dict):
-    """새 게임을 초기화하고 시작 상태로 세팅"""
     players = list(room["players"])
     last_w = LAST_WINNERS.get(room_id)
     if last_w in players:
@@ -202,13 +225,14 @@ async def api_login(req: AuthRequest):
         return {"ok": True, "uid": uid, "money": users[uid]["money"]}
     raise HTTPException(status_code=401, detail="아이디 또는 비밀번호가 일치하지 않습니다.")
 
-# 1) 기존 api_signup 함수를 아래 내용으로 교체 (자동 친구 연결 제거)
 @app.post("/api/signup")
 async def api_signup(req: AuthRequest):
     uid = req.uid.strip()
     pw = req.pw.strip()
     if not uid or not pw:
         raise HTTPException(status_code=400, detail="아이디와 비밀번호를 모두 입력해 주세요.")
+    if is_ai(uid):
+        raise HTTPException(status_code=400, detail="사용할 수 없는 아이디 형식입니다.")
     users, sha = load_json("data/users.json")
     if uid in users:
         raise HTTPException(status_code=400, detail="이미 존재하는 아이디입니다.")
@@ -224,12 +248,6 @@ async def api_signup(req: AuthRequest):
     ONLINE_USERS[uid] = time.time()
     return {"ok": True, "uid": uid, "money": 100000}
 
-
-# 2) api_signup 바로 아래에 친구 검색·추가 API 신설
-class AddFriendRequest(BaseModel):
-    uid: str
-    target_uid: str
-    
 @app.post("/api/friends/add")
 async def api_add_friend(req: AddFriendRequest):
     uid = req.uid.strip()
@@ -451,7 +469,6 @@ def resolve_pending_choice(room_id: str, room: dict, uid: str, chosen_board_card
         advance_turn_or_ask_gostop(room_id, room, uid)
 
 def finish_and_settle_game(room_id: str, room: dict, winner: str = None):
-    """게임 종료 후 정산 결과 저장 및 재경기/나가기 투표 창(finished) 전환"""
     gs = room["game_state"]
     mode = room["mode"]
     players = gs["players"]
@@ -473,7 +490,6 @@ def finish_and_settle_game(room_id: str, room: dict, winner: str = None):
         winner_score = all_scores[winner]
         go_cnt = gs.get("go_count", {}).get(winner, 0)
 
-        # 배율 및 박 상세 내역 정리
         badges = []
         if go_cnt > 0:
             badges.append(f"{go_cnt}고")
@@ -491,15 +507,22 @@ def finish_and_settle_game(room_id: str, room: dict, winner: str = None):
             f"승자 {winner}님 기본 {winner_score}점{badge_txt} · 점당 {room['point']:,}원 정산"
         ]
 
+        # 실제 사람 유저의 머니만 users.json에 영구 반영 (AI는 가상 머니)
+        has_human_change = False
         for p_id, diff in money_changes.items():
-            if p_id in users:
+            if not is_ai(p_id) and p_id in users:
                 users[p_id]["money"] += diff
-        save_json("data/users.json", users, u_sha, f"Settle {mode}: winner {winner}")
+                has_human_change = True
+        if has_human_change:
+            save_json("data/users.json", users, u_sha, f"Settle {mode}: winner {winner}")
 
         LAST_WINNERS[room_id] = winner
         winner_label = f"{winner} 승리!"
 
-    balances = {p: users[p]["money"] if p in users else 0 for p in players}
+    balances = {
+        p: (100000 if is_ai(p) else (users[p]["money"] if p in users else 0))
+        for p in players
+    }
 
     room["last_result"] = {
         "is_draw": (winner is None),
@@ -511,8 +534,96 @@ def finish_and_settle_game(room_id: str, room: dict, winner: str = None):
         "balances": balances,
         "summary": " / ".join(summary_lines)
     }
-    room["rematch_votes"] = {p: "pending" for p in players}
+    # AI 플레이어는 재경기에 자동 동의('yes'), 사람은 선택 대기('pending')
+    room["rematch_votes"] = {p: ("yes" if is_ai(p) else "pending") for p in players}
     room["status"] = "finished"
+
+# -----------------------------------------
+# 중간 난이도 AI(컴퓨터) 자동 플레이 엔진
+# -----------------------------------------
+def choose_ai_hand_card(gs: dict, ai_uid: str) -> str:
+    hand = gs["hands"][ai_uid]
+    # 1. 보너스 패가 있으면 우선 사용
+    for c in hand:
+        if c.startswith("bonus"):
+            return c
+
+    board_months = {get_month(c): [b for b in gs["board"] if get_month(b) == get_month(c)] for c in gs["board"]}
+    matching_cards = [c for c in hand if get_month(c) in board_months]
+
+    # 2. 바닥에 맞는 패가 있으면, 얻을 수 있는 카드 가치가 가장 높은 패 선택
+    if matching_cards:
+        def match_gain(card):
+            targets = board_months[get_month(card)]
+            best_target_val = max(card_priority(t) for t in targets)
+            return card_priority(card) + best_target_val + (20 if len(targets) == 3 else 0)
+        return max(matching_cards, key=match_gain)
+
+    # 3. 맞는 패가 없으면 가치가 낮은 패(피 위주)부터 버리기
+    return min(hand, key=card_priority)
+
+async def process_ai_turns_if_needed(room_id: str):
+    """현재 차례가 컴퓨터(AI)라면 중간 난이도 판단으로 자동 진행"""
+    while room_id in ROOMS:
+        room = ROOMS[room_id]
+        if room["status"] != "playing" or not room.get("game_state"):
+            break
+
+        gs = room["game_state"]
+        players = gs["players"]
+        curr_uid = players[gs["turn_idx"]]
+        pending = gs.get("pending_choice")
+        awaiting_gostop = gs.get("awaiting_gostop", False)
+
+        # 선택 대기 중인 플레이어 또는 현재 턴 주인이 AI인지 확인
+        actor = pending["player"] if pending else curr_uid
+        if not is_ai(actor):
+            break
+
+        # 사람이 볼 수 있도록 자연스러운 생각 시간(0.9초) 부여
+        await asyncio.sleep(0.9)
+        if room_id not in ROOMS or ROOMS[room_id]["status"] != "playing":
+            break
+
+        gs = room["game_state"]
+        pending = gs.get("pending_choice")
+        awaiting_gostop = gs.get("awaiting_gostop", False)
+
+        if pending and pending["player"] == actor:
+            # 2장 중 가치가 더 높은 패 선택
+            best_opt = max(pending["options"], key=card_priority)
+            resolve_pending_choice(room_id, room, actor, best_opt)
+            await manager.broadcast_room_state(room_id)
+
+        elif awaiting_gostop and curr_uid == actor:
+            # 중간 실력: 0고일 때는 손패가 3장 이상 남았으면 65% 확률로 1고 도전, 1고 이상이면 안전 스톱
+            go_cnt = gs.get("go_count", {}).get(actor, 0)
+            rem_cards = len(gs["hands"][actor])
+            if go_cnt == 0 and rem_cards >= 3 and random.random() < 0.65:
+                curr_s = calc_player_score(room, gs, actor)
+                gs["go_count"][actor] = 1
+                gs.setdefault("last_go_score", {})[actor] = curr_s
+                gs["awaiting_gostop"] = False
+                gs["last_action"] = {
+                    "actor": actor,
+                    "pairs": [],
+                    "msg": f"🔥 {actor}님이 1고(GO)를 외쳤습니다!",
+                    "ts": time.time()
+                }
+                if all(len(h) == 0 for h in gs["hands"].values()):
+                    finish_and_settle_game(room_id, room, winner=None)
+                else:
+                    gs["turn_idx"] = (gs["turn_idx"] + 1) % len(players)
+            else:
+                finish_and_settle_game(room_id, room, winner=actor)
+            await manager.broadcast_room_state(room_id)
+
+        elif curr_uid == actor and gs["hands"][actor]:
+            chosen = choose_ai_hand_card(gs, actor)
+            start_play_card(room_id, room, actor, chosen)
+            await manager.broadcast_room_state(room_id)
+        else:
+            break
 
 # -----------------------------------------
 # 실시간 WebSocket 게임 통신 엔드포인트
@@ -536,34 +647,52 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, uid: str):
 
             room = ROOMS[room_id]
 
-            # 1. 방 나가기 (게임 중 또는 결과 창에서 나가기 선택 시)
+            # 1. 방 나가기
             if action == "leave":
-                if room["host"] == uid or len(room["players"]) <= 1:
+                human_players = [p for p in room["players"] if not is_ai(p) and p != uid]
+                if room["host"] == uid or len(human_players) == 0:
                     del ROOMS[room_id]
                 else:
                     if uid in room["players"]:
                         room["players"].remove(uid)
+                    # 기존 AI 제거 후 대기실로 복귀
+                    room["players"] = [p for p in room["players"] if not is_ai(p)]
                     room["status"] = "waiting"
                     room["game_state"] = None
                     room["rematch_votes"] = {}
                 await manager.broadcast_room_state(room_id)
                 break
 
-            # 2. 결과 창에서 [다시 하기] 투표
+            # 2. 부족한 인원 컴퓨터(AI)로 채우고 즉시 시작
+            elif action == "fill_ai_and_start" and uid == room["host"] and room["status"] == "waiting":
+                needed = room["max_players"] - len(room["players"])
+                for i in range(1, needed + 1):
+                    ai_name = f"{AI_PREFIX}{i}"
+                    if ai_name in room["players"]:
+                        ai_name = f"{AI_PREFIX}{i+1}"
+                    room["players"].append(ai_name)
+                init_new_game(room_id, room)
+                await manager.broadcast_room_state(room_id)
+                asyncio.create_task(process_ai_turns_if_needed(room_id))
+
+            # 3. 결과 창에서 [다시 하기] 투표
             elif action == "rematch" and room["status"] == "finished":
                 if uid in room.get("rematch_votes", {}):
                     room["rematch_votes"][uid] = "yes"
-                    # 방 참여자 전원(2명 또는 3명 모두)이 다시 하기를 선택하면 즉시 새 게임 시작!
                     if all(room["rematch_votes"].get(p) == "yes" for p in room["players"]):
                         init_new_game(room_id, room)
-                    await manager.broadcast_room_state(room_id)
+                        await manager.broadcast_room_state(room_id)
+                        asyncio.create_task(process_ai_turns_if_needed(room_id))
+                    else:
+                        await manager.broadcast_room_state(room_id)
 
-            # 3. 대기실에서 방장이 게임 시작
+            # 4. 대기실에서 방장이 게임 시작
             elif action == "start" and uid == room["host"] and len(room["players"]) == room["max_players"]:
                 init_new_game(room_id, room)
                 await manager.broadcast_room_state(room_id)
+                asyncio.create_task(process_ai_turns_if_needed(room_id))
 
-            # 4. 게임 진행 중 액션 (play / choose / go / stop)
+            # 5. 게임 진행 중 액션 (play / choose / go / stop)
             elif room["status"] == "playing" and room.get("game_state"):
                 gs = room["game_state"]
                 players = gs["players"]
@@ -576,12 +705,14 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, uid: str):
                     if card in gs["hands"][uid]:
                         start_play_card(room_id, room, uid, card)
                         await manager.broadcast_room_state(room_id)
+                        asyncio.create_task(process_ai_turns_if_needed(room_id))
 
                 elif action == "choose" and pending and pending["player"] == uid:
                     opt_card = data.get("card")
                     if opt_card in pending["options"]:
                         resolve_pending_choice(room_id, room, uid, opt_card)
                         await manager.broadcast_room_state(room_id)
+                        asyncio.create_task(process_ai_turns_if_needed(room_id))
 
                 elif action == "go" and current_turn == uid and awaiting_gostop:
                     curr_s = calc_player_score(room, gs, uid)
@@ -599,6 +730,7 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, uid: str):
                     else:
                         gs["turn_idx"] = (gs["turn_idx"] + 1) % len(players)
                     await manager.broadcast_room_state(room_id)
+                    asyncio.create_task(process_ai_turns_if_needed(room_id))
 
                 elif action == "stop" and current_turn == uid and awaiting_gostop:
                     finish_and_settle_game(room_id, room, winner=uid)
