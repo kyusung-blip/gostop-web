@@ -202,6 +202,7 @@ async def api_login(req: AuthRequest):
         return {"ok": True, "uid": uid, "money": users[uid]["money"]}
     raise HTTPException(status_code=401, detail="아이디 또는 비밀번호가 일치하지 않습니다.")
 
+# 1) 기존 api_signup 함수를 아래 내용으로 교체 (자동 친구 연결 제거)
 @app.post("/api/signup")
 async def api_signup(req: AuthRequest):
     uid = req.uid.strip()
@@ -212,21 +213,45 @@ async def api_signup(req: AuthRequest):
     if uid in users:
         raise HTTPException(status_code=400, detail="이미 존재하는 아이디입니다.")
 
-    existing_ids = list(users.keys())
-    for ex_id in existing_ids:
-        if uid not in users[ex_id].get("friends", []):
-            users[ex_id].setdefault("friends", []).append(uid)
-
     users[uid] = {
         "pw": pw,
         "money": 100000,
-        "friends": existing_ids,
+        "friends": [],
         "invite": None,
         "last_seen": time.time()
     }
     save_json("data/users.json", users, sha, f"Create user: {uid}")
     ONLINE_USERS[uid] = time.time()
     return {"ok": True, "uid": uid, "money": 100000}
+
+
+# 2) api_signup 바로 아래에 친구 검색·추가 API 신설
+class AddFriendRequest(BaseModel):
+    uid: str
+    target_uid: str
+    
+@app.post("/api/friends/add")
+async def api_add_friend(req: AddFriendRequest):
+    uid = req.uid.strip()
+    target = req.target_uid.strip()
+    if not target:
+        raise HTTPException(status_code=400, detail="검색할 아이디를 입력해 주세요.")
+    if uid == target:
+        raise HTTPException(status_code=400, detail="본인 아이디는 친구로 추가할 수 없습니다.")
+
+    users, sha = load_json("data/users.json")
+    if uid not in users:
+        raise HTTPException(status_code=404, detail="내 계정 정보를 찾을 수 없습니다.")
+    if target not in users:
+        raise HTTPException(status_code=404, detail=f"'{target}' 아이디를 찾을 수 없습니다.")
+
+    my_friends = users[uid].setdefault("friends", [])
+    if target in my_friends:
+        raise HTTPException(status_code=400, detail=f"'{target}'님은 이미 친구 목록에 있습니다.")
+
+    my_friends.append(target)
+    save_json("data/users.json", users, sha, f"{uid} added friend {target}")
+    return {"ok": True, "added": target}
 
 @app.get("/api/lobby/{uid}")
 async def api_lobby(uid: str):
