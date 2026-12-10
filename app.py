@@ -519,8 +519,9 @@ def finish_and_settle_game(room_id: str, room: dict, winner: str = None):
         LAST_WINNERS[room_id] = winner
         winner_label = f"{winner} 승리!"
 
+    # 기존 balances 부분을 아래 한 줄로 교체 (AI는 '∞' 무한 머니로 표시)
     balances = {
-        p: (100000 if is_ai(p) else (users[p]["money"] if p in users else 0))
+        p: ("∞" if is_ai(p) else (users[p]["money"] if p in users else 0))
         for p in players
     }
 
