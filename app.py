@@ -563,17 +563,10 @@ def opponent_turn_watcher(uid, rid, is_my_turn):
         st.rerun(scope="fragment")
 
 # -----------------------------------------
-# 3-B. 게임 테이블 영역 (구역별 독립 슬롯 렌더링)
+# 3-B. 게임 테이블 영역 (무깜빡임 + 상대 턴 즉시 동기화)
 # -----------------------------------------
-@st.fragment
+@st.fragment(run_every=2)
 def active_game_table(uid, rid):
-    # 매 렌더 시 새로운 슬롯 5개를 만들어 DOM 끊김 방지
-    slot_banner = st.empty()
-    slot_opponent = st.empty()
-    slot_board = st.empty()
-    slot_my_captured = st.empty()
-    slot_my_hand = st.empty()
-
     rooms, r_sha = load_json("data/rooms.json")
     room = rooms.get(rid)
     if not room or room["status"] != "playing":
@@ -586,11 +579,20 @@ def active_game_table(uid, rid):
     is_my_turn = (current_turn_player == uid)
     stop_target = 7 if mode == "맞고" else 3
     current_seq = gs.get("move_seq", 0)
-    st.session_state.known_seq = current_seq
     pending = gs.get("pending_choice")
 
-    # 상대 차례일 때만 조용히 감시하는 워처 배치
-    opponent_turn_watcher(uid, rid, is_my_turn)
+    # [핵심] 내 차례이고 이미 화면이 최신 상태라면, 2초 타이머가 돌아도 화면을 다시 그리지 않고 멈춤(깜빡임 0%)
+    if is_my_turn and st.session_state.known_seq == current_seq and st.session_state.get("table_rendered_once"):
+        return
+
+    st.session_state.known_seq = current_seq
+    st.session_state.table_rendered_once = True
+
+    slot_banner = st.empty()
+    slot_opponent = st.empty()
+    slot_board = st.empty()
+    slot_my_captured = st.empty()
+    slot_my_hand = st.empty()
 
     if pending and pending["player"] == uid:
         open_card_choice_popup(uid, rid)
@@ -619,9 +621,11 @@ def active_game_table(uid, rid):
                 gs["move_seq"] = current_seq + 1
                 gs["last_action"] = {"actor": uid, "pairs": [], "msg": f"{gs['go_count'][uid]}고(GO)를 외쳤습니다!", "ts": time.time()}
                 save_json("data/rooms.json", rooms, r_sha, f"{uid} called GO")
+                st.session_state.table_rendered_once = False
                 st.rerun(scope="fragment")
             if g_col2.button("🛑 스톱 (STOP - 게임 종료)", use_container_width=True):
                 finish_game(room, rooms, r_sha, uid)
+                st.session_state.table_rendered_once = False
                 st.rerun(scope="app")
 
     # 2) 상대편 패 슬롯
@@ -717,9 +721,11 @@ def active_game_table(uid, rid):
                             if not gs.get("pending_choice") and all(len(h) == 0 for h in gs["hands"].values()):
                                 best_player = max(players, key=lambda p: temp_engine.calculate_score(p))
                                 finish_game(room, rooms, r_sha, best_player)
+                                st.session_state.table_rendered_once = False
                                 st.rerun(scope="app")
                             else:
                                 save_json("data/rooms.json", rooms, r_sha, f"{uid} played {card}")
+                                st.session_state.table_rendered_once = False
                                 st.rerun(scope="fragment")
                     else:
                         st.markdown("<div class='hand-card-anchor'></div>", unsafe_allow_html=True)
