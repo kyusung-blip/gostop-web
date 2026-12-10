@@ -1,35 +1,50 @@
+import os
 import json
-import time
-import streamlit as st
-from github import Github, GithubException
+import base64
+import requests
 
-def get_repo():
-    g = Github(st.secrets["GITHUB_TOKEN"])
-    return g.get_repo(st.secrets["REPO_NAME"])
+GITHUB_TOKEN = os.getenv("GITHUB_TOKEN")
+REPO_NAME = os.getenv("GITHUB_REPO")
 
 def load_json(file_path):
-    repo = get_repo()
-    contents = repo.get_contents(file_path)
-    raw_text = contents.decoded_content.decode("utf-8").strip()
-    if not raw_text:
-        return {}, contents.sha
-    data = json.loads(raw_text)
-    return data, contents.sha
+    if not GITHUB_TOKEN or not REPO_NAME:
+        if os.path.exists(file_path):
+            with open(file_path, "r", encoding="utf-8") as f:
+                return json.load(f), None
+        return {}, None
 
-def save_json(file_path, data, sha, message="Update data"):
-    """동시 접속 충돌(409) 발생 시 최신 sha를 다시 받아 최대 3회 자동 재시도"""
-    repo = get_repo()
-    json_str = json.dumps(data, ensure_ascii=False, indent=2)
-    
-    for attempt in range(3):
-        try:
-            repo.update_file(file_path, message, json_str, sha)
-            return
-        except GithubException as e:
-            if e.status == 409 and attempt < 2:
-                # 다른 기기에서 먼저 수정한 경우 최신 sha만 다시 가져와 재시도
-                latest = repo.get_contents(file_path)
-                sha = latest.sha
-                time.sleep(0.3)
-            else:
-                raise e
+    url = f"https://api.github.com/repos/{REPO_NAME}/contents/{file_path}"
+    headers = {
+        "Authorization": f"token {GITHUB_TOKEN}",
+        "Accept": "application/vnd.github.v3+json"
+    }
+    res = requests.get(url, headers=headers)
+    if res.status_code == 200:
+        data = res.json()
+        content = base64.b64decode(data["content"]).decode("utf-8")
+        return json.loads(content), data["sha"]
+    return {}, None
+
+def save_json(file_path, data_dict, sha=None, message="Update data"):
+    if not GITHUB_TOKEN or not REPO_NAME:
+        os.makedirs(os.path.dirname(file_path), exist_ok=True)
+        with open(file_path, "w", encoding="utf-8") as f:
+            json.dump(data_dict, f, ensure_ascii=False, indent=2)
+        return True
+
+    url = f"https://api.github.com/repos/{REPO_NAME}/contents/{file_path}"
+    headers = {
+        "Authorization": f"token {GITHUB_TOKEN}",
+        "Accept": "application/vnd.github.v3+json"
+    }
+    content_str = json.dumps(data_dict, ensure_ascii=False, indent=2)
+    b64_content = base64.b64encode(content_str.encode("utf-8")).decode("utf-8")
+    payload = {
+        "message": message,
+        "content": b64_content
+    }
+    if sha:
+        payload["sha"] = sha
+
+    res = requests.put(url, headers=headers, json=payload)
+    return res.status_code in (200, 201)
