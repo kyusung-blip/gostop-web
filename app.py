@@ -8,7 +8,7 @@ from game_engine import GoStopEngine
 
 st.set_page_config(page_title="온라인 맞고 & 고스톱", layout="wide")
 
-# 모바일 여백 축소 + 0.8초 카드 타격 및 주인 방향 이동 애니메이션 CSS
+# 모바일 여백 축소 + 0.8초 카드 타격/이동 애니메이션 + 손패 5열 가로 고정 CSS
 st.markdown("""
 <style>
 /* 1. 내가 먹었을 때: 부딪힌 후 아래쪽(나)으로 날아가며 사라짐 */
@@ -52,23 +52,35 @@ st.markdown("""
         padding-right: 0.4rem !important;
     }
 }
-/* 모바일/PC 공용 5열 x 2줄 손패 직접 터치 그리드 */
-.card-touch-grid {
-    display: grid;
-    grid-template-columns: repeat(5, 1fr);
-    gap: 6px;
-    max-width: 420px;
-    margin: 0 auto;
+
+/* 모바일/PC 모두 손패 5열 가로 정렬을 절대 깨뜨리지 않는 CSS */
+div[data-testid="stHorizontalBlock"]:has(.hand-slot-marker) {
+    display: flex !important;
+    flex-direction: row !important;
+    flex-wrap: nowrap !important;
+    gap: 5px !important;
+    max-width: 440px !important;
+    margin: 0 auto !important;
 }
-.card-touch-item {
-    display: block;
-    text-align: center;
-    border-radius: 6px;
-    transition: transform 0.12s ease;
-    text-decoration: none;
+div[data-testid="stHorizontalBlock"]:has(.hand-slot-marker) > div[data-testid="stColumn"],
+div[data-testid="stHorizontalBlock"]:has(.hand-slot-marker) > div[data-testid="column"] {
+    width: 20% !important;
+    flex: 1 1 20% !important;
+    min-width: 0 !important;
 }
-.card-touch-item:active, .card-touch-item:hover {
-    transform: translateY(-6px) scale(1.04);
+
+/* 카드 이미지 바로 아래 붙는 컴팩트 터치 버튼 */
+div[data-testid="stHorizontalBlock"]:has(.hand-slot-marker) button {
+    padding: 0px !important;
+    min-height: 24px !important;
+    height: 24px !important;
+    font-size: 11px !important;
+    font-weight: bold !important;
+    border-radius: 5px !important;
+    background-color: #FFD54F !important;
+    color: #111111 !important;
+    border: none !important;
+    margin-top: -4px !important;
 }
 </style>
 """, unsafe_allow_html=True)
@@ -424,7 +436,7 @@ def waiting_room_people_panel(uid, rid):
             st.write("방장이 게임을 시작하기를 기다리는 중입니다...")
 
 # -----------------------------------------
-# 3-B. 실제 게임 테이블 UI (1초 주기 빠른 정리 + 직접 터치 플레이)
+# 3-B. 실제 게임 테이블 UI (1초 주기 빠른 정리 + 세션 안전 손패 버튼)
 # -----------------------------------------
 @st.fragment(run_every=1)
 def active_game_table(uid, rid):
@@ -445,27 +457,12 @@ def active_game_table(uid, rid):
     temp_engine.captured = gs["captured"]
     temp_engine.go_count = gs.get("go_count", {p: 0 for p in players})
 
-    # URL 쿼리 파라미터로 카드 직접 터치 감지
-    clicked_card = st.query_params.get("play_card")
-    if clicked_card:
-        del st.query_params["play_card"]
-        if current_turn_player == uid and not pending and clicked_card in gs["hands"][uid]:
-            start_play_card(gs, uid, clicked_card)
-            gs["move_seq"] = current_seq + 1
-            if not gs.get("pending_choice") and all(len(h) == 0 for h in gs["hands"].values()):
-                best_player = max(players, key=lambda p: temp_engine.calculate_score(p))
-                finish_game(room, rooms, r_sha, best_player)
-                st.rerun(scope="app")
-            else:
-                save_json("data/rooms.json", rooms, r_sha, f"{uid} played {clicked_card}")
-                st.rerun()
-
     my_idx = players.index(uid)
     opponents = players[my_idx + 1:] + players[:my_idx]
 
     # 상단 턴 안내
     if current_turn_player == uid:
-        st.success(f"👉 **당신의 차례입니다!** 아래 내 손패 그림을 직접 터치해서 내세요. (스톱 기준: {stop_target}점)")
+        st.success(f"👉 **당신의 차례입니다!** 아래 내 손패의 [▲ 내기] 버튼을 눌러주세요. (스톱 기준: {stop_target}점)")
     else:
         st.info(f"⏳ **{current_turn_player}**님의 차례입니다... (스톱 기준: {stop_target}점)")
 
@@ -574,28 +571,42 @@ def active_game_table(uid, rid):
         unsafe_allow_html=True
     )
 
-    # 모바일/PC 공용 5열 x 2줄 카드 직접 터치 UI
-    st.markdown("##### 🃏 내 손패 (카드를 터치해서 내기)")
+    # 모바일/PC 공용 5열 x 2줄 손패 영역 (세션 유지형)
+    st.markdown("##### 🃏 내 손패")
     my_hand = gs["hands"][uid]
     can_play = (current_turn_player == uid and not pending)
-    
-    hand_items_html = ""
-    for card in my_hand:
-        b64 = get_card_base64(card)
-        if can_play:
-            hand_items_html += (
-                f"<a href='?play_card={card}' target='_self' class='card-touch-item'>"
-                f"<img src='data:image/png;base64,{b64}' style='width:100%; border-radius:6px; border:2px solid #FFD54F; box-shadow: 0 3px 6px rgba(0,0,0,0.4);'/>"
-                f"</a>"
-            )
-        else:
-            hand_items_html += (
-                f"<div class='card-touch-item' style='opacity:0.75;'>"
-                f"<img src='data:image/png;base64,{b64}' style='width:100%; border-radius:6px; border:1px solid #333;'/>"
-                f"</div>"
-            )
-            
-    st.markdown(f"<div class='card-touch-grid'>{hand_items_html}</div>", unsafe_allow_html=True)
+
+    for row_start in range(0, len(my_hand), 5):
+        row_cards = my_hand[row_start:row_start + 5]
+        h_cols = st.columns(5)
+        for idx in range(5):
+            with h_cols[idx]:
+                if idx < len(row_cards):
+                    card = row_cards[idx]
+                    real_idx = row_start + idx
+                    b64 = get_card_base64(card)
+                    border_c = "#FFD54F" if can_play else "#333333"
+                    opacity_v = "1.0" if can_play else "0.75"
+                    
+                    st.markdown(
+                        f"<div class='hand-slot-marker' style='text-align:center; opacity:{opacity_v};'>"
+                        f"<img src='data:image/png;base64,{b64}' style='width:100%; border-radius:6px; border:2px solid {border_c}; box-shadow: 0 2px 5px rgba(0,0,0,0.4);'/>"
+                        f"</div>",
+                        unsafe_allow_html=True
+                    )
+                    if can_play:
+                        if st.button("▲ 내기", key=f"play_{card}_{real_idx}", use_container_width=True):
+                            start_play_card(gs, uid, card)
+                            gs["move_seq"] = current_seq + 1
+                            if not gs.get("pending_choice") and all(len(h) == 0 for h in gs["hands"].values()):
+                                best_player = max(players, key=lambda p: temp_engine.calculate_score(p))
+                                finish_game(room, rooms, r_sha, best_player)
+                                st.rerun(scope="app")
+                            else:
+                                save_json("data/rooms.json", rooms, r_sha, f"{uid} played {card}")
+                                st.rerun()
+                else:
+                    st.markdown("<div class='hand-slot-marker'></div>", unsafe_allow_html=True)
 
 # -----------------------------------------
 # 턴 진행 및 2장 이상 바닥패 선택 로직
