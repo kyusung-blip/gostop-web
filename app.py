@@ -6,8 +6,7 @@ from game_engine import GoStopEngine
 
 st.set_page_config(page_title="온라인 맞고 & 고스톱", layout="wide")
 
-# [중요] 페이지 맨 위의 st_autorefresh(...) 는 삭제했습니다!
-
+# 세션 상태 초기화
 if "user_id" not in st.session_state:
     st.session_state.user_id = None
 if "room_id" not in st.session_state:
@@ -17,8 +16,25 @@ if "last_winner" not in st.session_state:
 if "last_hb_time" not in st.session_state:
     st.session_state.last_hb_time = 0
 
+# 카드 타입 분류표 (먹은 패 자동 분류용)
+CARD_TYPES = {
+    "1_1": "광", "1_2": "띠", "1_3": "피", "1_4": "피",
+    "2_1": "열끗", "2_2": "띠", "2_3": "피", "2_4": "피",
+    "3_1": "광", "3_2": "띠", "3_3": "피", "3_4": "피",
+    "4_1": "열끗", "4_2": "띠", "4_3": "피", "4_4": "피",
+    "5_1": "열끗", "5_2": "띠", "5_3": "피", "5_4": "피",
+    "6_1": "열끗", "6_2": "띠", "6_3": "피", "6_4": "피",
+    "7_1": "열끗", "7_2": "띠", "7_3": "피", "7_4": "피",
+    "8_1": "광", "8_2": "열끗", "8_3": "피", "8_4": "피",
+    "9_1": "피", "9_2": "띠", "9_3": "피", "9_4": "피",
+    "10_1": "열끗", "10_2": "띠", "10_3": "피", "10_4": "피",
+    "11_1": "광", "11_2": "피", "11_3": "피", "11_4": "피",
+    "12_1": "광", "12_2": "열끗", "12_3": "띠", "12_4": "피",
+    "bonus_2": "피", "bonus_3": "피"
+}
+
 def sync_heartbeat_if_needed(uid):
-    """GitHub API 과부하 및 지연을 막기 위해 15초에 한 번만 접속 시간 갱신"""
+    """GitHub API 지연을 방지하기 위해 15초에 한 번만 온라인 상태 갱신"""
     now = time.time()
     users, sha = load_json("data/users.json")
     if now - st.session_state.last_hb_time > 15:
@@ -28,8 +44,16 @@ def sync_heartbeat_if_needed(uid):
             st.session_state.last_hb_time = now
     return users
 
+def get_month(card_str):
+    return card_str.split("_")[0]
+
+def add_to_captured(captured_dict, player, cards):
+    for c in cards:
+        c_type = CARD_TYPES.get(c, "피")
+        captured_dict[player][c_type].append(c)
+
 # -----------------------------------------
-# 1. 로그인 화면 (새로고침 전혀 없음!)
+# 1. 로그인 화면 (새로고침 전혀 없음)
 # -----------------------------------------
 def login_page():
     st.title("🎴 온라인 맞고 & 고스톱")
@@ -42,15 +66,16 @@ def login_page():
             users, sha = load_json("data/users.json")
             if uid in users and users[uid]["pw"] == upw:
                 st.session_state.user_id = uid
-                users[uid]["last_seen"] = time.time()
-                st.session_state.last_hb_time = time.time()
+                now = time.time()
+                users[uid]["last_seen"] = now
+                st.session_state.last_hb_time = now
                 save_json("data/users.json", users, sha, f"Login: {uid}")
                 st.rerun()
             else:
                 st.error("아이디 또는 비밀번호가 일치하지 않습니다.")
 
 # -----------------------------------------
-# [부분 갱신 영역] 친구 목록 및 초대 알림만 조용히 8초마다 체크
+# [부분 갱신] 로비 우측 친구 목록 & 초대 알림만 8초마다 조용히 갱신
 # -----------------------------------------
 @st.fragment(run_every=8)
 def live_social_panel(uid):
@@ -58,7 +83,6 @@ def live_social_panel(uid):
     me = users[uid]
     now = time.time()
 
-    # 1) 초대 알림 영역
     if me.get("invite"):
         inv = me["invite"]
         st.info(f"📩 **{inv['from']}**님이 **[{inv.get('mode', '고스톱')}]** 방(`{inv['room_id']}`, 점당 {inv['point']:,}원)에 초대했습니다!")
@@ -71,7 +95,6 @@ def live_social_panel(uid):
             save_json("data/users.json", u_data, sha, "Decline invite")
             st.rerun()
 
-    # 2) 친구 목록 영역 (온라인 기준 25초 이내)
     st.subheader("👥 친구 목록")
     for f_id in me.get("friends", []):
         if f_id in users:
@@ -80,7 +103,7 @@ def live_social_panel(uid):
             st.write(f"{status_icon} **{f_id}** ({'접속중' if is_online else '오프라인'})")
 
 # -----------------------------------------
-# 2. 로비 화면 (방 만들기/참여 입력창은 절대 새로고침 안 됨!)
+# 2. 로비 화면
 # -----------------------------------------
 def lobby_page():
     uid = st.session_state.user_id
@@ -106,7 +129,7 @@ def lobby_page():
             "게임 종류 선택",
             ["맞고", "고스톱"],
             horizontal=True,
-            format_func=lambda x: "🔥 2인 맞고 (7점 스톱)" if x == "맞고" else "🎴 3인 고스톱 (3점 스톱)"
+            format_func=lambda x: "🔥 2인 맞고 (7점 스톱 / 보너스패)" if x == "맞고" else "🎴 3인 고스톱 (3점 스톱)"
         )
         max_players = 2 if game_mode == "맞고" else 3
         point_val = st.radio("점당 금액 설정", [500, 1000, 5000], horizontal=True, format_func=lambda x: f"{x:,}원")
@@ -134,5 +157,242 @@ def lobby_page():
             join_room(input_room)
 
     with right_col:
-        # 오른쪽 친구목록/초대창만 독립적으로 조용히 갱신됨
         live_social_panel(uid)
+
+def join_room(room_id):
+    uid = st.session_state.user_id
+    rooms, r_sha = load_json("data/rooms.json")
+    if room_id in rooms:
+        room = rooms[room_id]
+        max_p = room.get("max_players", 3)
+        
+        if uid in room["players"]:
+            st.session_state.room_id = room_id
+            st.rerun()
+        elif len(room["players"]) < max_p:
+            room["players"].append(uid)
+            save_json("data/rooms.json", rooms, r_sha, f"{uid} joined {room_id}")
+            
+            users, u_sha = load_json("data/users.json")
+            users[uid]["invite"] = None
+            save_json("data/users.json", users, u_sha, "Clear invite")
+            
+            st.session_state.room_id = room_id
+            st.rerun()
+        else:
+            st.error(f"이 방은 [{room.get('mode', '고스톱')}] 방으로 정원({max_p}명)이 가득 찼습니다.")
+    else:
+        st.error("유효하지 않은 방 코드입니다.")
+
+# -----------------------------------------
+# [부분 갱신] 대기실 및 게임 테이블 영역 (4초마다 조용히 상태 동기화)
+# -----------------------------------------
+@st.fragment(run_every=4)
+def live_room_area(uid, rid):
+    users = sync_heartbeat_if_needed(uid)
+    rooms, r_sha = load_json("data/rooms.json")
+    room = rooms.get(rid)
+    now = time.time()
+
+    if not room:
+        st.session_state.room_id = None
+        st.rerun()
+
+    mode = room.get("mode", "고스톱")
+    max_p = room.get("max_players", 3)
+    curr_p = len(room["players"])
+
+    st.title(f"🎴 [{mode}] 방 코드: {rid} (점당 {room['point']:,}원)")
+    st.write(f"참여 인원 ({curr_p}/{max_p}명): **{', '.join(room['players'])}** | 방장: **{room['host']}**")
+
+    # [상태 1] 대기실
+    if room["status"] == "waiting":
+        if curr_p < max_p:
+            st.subheader("📨 온라인 친구 초대하기")
+            online_friends = [
+                f for f in users[uid].get("friends", [])
+                if f in users and (now - users[f].get("last_seen", 0)) < 25 and f not in room["players"]
+            ]
+            if online_friends:
+                for f_id in online_friends:
+                    c1, c2 = st.columns([2, 1])
+                    c1.write(f"🟢 {f_id}")
+                    if c2.button("초대 메시지 보내기", key=f"inv_{f_id}"):
+                        u_data, u_sha = load_json("data/users.json")
+                        u_data[f_id]["invite"] = {
+                            "from": uid,
+                            "room_id": rid,
+                            "mode": mode,
+                            "point": room["point"]
+                        }
+                        save_json("data/users.json", u_data, u_sha, f"Invite {f_id}")
+                        st.toast(f"{f_id}님에게 [{mode}] 초대 메시지를 보냈습니다!")
+            else:
+                st.caption("현재 초대 가능한 온라인 친구가 없습니다.")
+        else:
+            st.success(f"✅ {mode} 정원({max_p}명)이 모두 모였습니다!")
+
+        if uid == room["host"] and curr_p == max_p:
+            if st.button(f"{mode} 게임 시작!", type="primary"):
+                players = room["players"]
+                if st.session_state.last_winner in players:
+                    w_idx = players.index(st.session_state.last_winner)
+                    players = players[w_idx:] + players[:w_idx]
+                
+                engine = GoStopEngine(players, room["point"], mode=mode)
+                room["status"] = "playing"
+                room["game_state"] = {
+                    "mode": mode,
+                    "players": players,
+                    "hands": engine.hands,
+                    "board": engine.board,
+                    "captured": engine.captured,
+                    "deck": engine.deck,
+                    "go_count": engine.go_count,
+                    "turn_idx": 0
+                }
+                save_json("data/rooms.json", rooms, r_sha, f"Start {mode} game")
+                st.rerun()
+        elif curr_p < max_p:
+            st.info(f"게임을 시작하려면 {max_p - curr_p}명이 더 들어와야 합니다.")
+
+    # [상태 2] 게임 진행 중
+    elif room["status"] == "playing":
+        gs = room["game_state"]
+        current_turn_player = gs["players"][gs["turn_idx"]]
+        stop_target = 7 if mode == "맞고" else 3
+
+        # 임시 엔진 객체로 현재 점수 실시간 계산
+        temp_engine = GoStopEngine(gs["players"], room["point"], mode=mode)
+        temp_engine.captured = gs["captured"]
+        temp_engine.go_count = gs.get("go_count", {p: 0 for p in gs["players"]})
+
+        # 참여자별 현재 점수 및 획득 패 요약 표시
+        score_cols = st.columns(len(gs["players"]))
+        for idx, p in enumerate(gs["players"]):
+            p_score = temp_engine.calculate_score(p)
+            cap = gs["captured"][p]
+            with score_cols[idx]:
+                st.metric(
+                    label=f"{'👑 ' if p == current_turn_player else ''}{p} 점수",
+                    value=f"{p_score} 점",
+                    delta=f"광:{len(cap['광'])} 열:{len(cap['열끗'])} 띠:{len(cap['띠'])} 피:{len(cap['피'])}"
+                )
+
+        st.info(f"👉 현재 차례: **{current_turn_player}** | 스톱 가능 기준: **{stop_target}점** (남은 덱: {len(gs['deck'])}장)")
+
+        # 내 차례이고 스톱 기준 점수를 넘겼다면 고 / 스톱 선택 버튼 제공
+        my_score = temp_engine.calculate_score(uid)
+        if current_turn_player == uid and my_score >= stop_target:
+            st.warning(f"🎉 현재 **{my_score}점**으로 스톱이 가능합니다! 계속하시겠습니까?")
+            g_col1, g_col2 = st.columns(2)
+            if g_col1.button("🔥 고 (GO!)", type="primary"):
+                gs["go_count"][uid] = gs.get("go_count", {}).get(uid, 0) + 1
+                gs["turn_idx"] = (gs["turn_idx"] + 1) % len(gs["players"])
+                save_json("data/rooms.json", rooms, r_sha, f"{uid} called GO")
+                st.rerun()
+            if g_col2.button("🛑 스톱 (STOP - 게임 종료 및 정산)"):
+                finish_game(room, rooms, r_sha, uid)
+                st.rerun()
+
+        st.subheader("바닥 패")
+        b_cols = st.columns(8)
+        for idx, card in enumerate(gs["board"]):
+            b_cols[idx % 8].image(f"cards/{card}.png", width=70)
+
+        st.divider()
+        st.subheader("내 손패")
+        my_hand = gs["hands"][uid]
+        h_cols = st.columns(10)
+        for idx, card in enumerate(my_hand):
+            with h_cols[idx % 10]:
+                st.image(f"cards/{card}.png", width=70)
+                if current_turn_player == uid:
+                    if st.button("내기", key=f"play_{card}_{idx}"):
+                        process_turn(gs, uid, card)
+                        # 모든 플레이어 손패가 0장이면 자동 종료
+                        if all(len(h) == 0 for h in gs["hands"].values()):
+                            best_player = max(gs["players"], key=lambda p: temp_engine.calculate_score(p))
+                            finish_game(room, rooms, r_sha, best_player)
+                        else:
+                            save_json("data/rooms.json", rooms, r_sha, f"{uid} played {card}")
+                        st.rerun()
+
+def process_turn(gs, uid, played_card):
+    """손패 내기 + 덱에서 뒤집기 + 같은 월 바닥 패 획득 로직"""
+    gs["hands"][uid].remove(played_card)
+
+    # 1. 보너스 패를 낸 경우 즉시 획득 후 덱에서 한 장 보충
+    if played_card.startswith("bonus"):
+        add_to_captured(gs["captured"], uid, [played_card])
+        if gs["deck"]:
+            gs["hands"][uid].append(gs["deck"].pop())
+        return
+
+    # 2. 낸 패와 바닥 패 매칭 확인
+    p_month = get_month(played_card)
+    matched_board = [c for c in gs["board"] if get_month(c) == p_month]
+    if matched_board:
+        target = matched_board[0]
+        gs["board"].remove(target)
+        add_to_captured(gs["captured"], uid, [played_card, target])
+    else:
+        gs["board"].append(played_card)
+
+    # 3. 덱에서 한 장 뒤집어 바닥과 매칭
+    if gs["deck"]:
+        drawn = gs["deck"].pop()
+        if drawn.startswith("bonus"):
+            add_to_captured(gs["captured"], uid, [drawn])
+        else:
+            d_month = get_month(drawn)
+            matched_drawn = [c for c in gs["board"] if get_month(c) == d_month]
+            if matched_drawn:
+                target2 = matched_drawn[0]
+                gs["board"].remove(target2)
+                add_to_captured(gs["captured"], uid, [drawn, target2])
+            else:
+                gs["board"].append(drawn)
+
+    # 다음 사람으로 턴 이동
+    gs["turn_idx"] = (gs["turn_idx"] + 1) % len(gs["players"])
+
+# -----------------------------------------
+# 3. 방 메인 화면
+# -----------------------------------------
+def room_page():
+    uid = st.session_state.user_id
+    rid = st.session_state.room_id
+
+    live_room_area(uid, rid)
+
+    st.divider()
+    if st.button("방 나가기"):
+        st.session_state.room_id = None
+        st.rerun()
+
+def finish_game(room, rooms, r_sha, winner):
+    mode = room.get("mode", "고스톱")
+    engine = GoStopEngine(room["game_state"]["players"], room["point"], mode=mode)
+    engine.captured = room["game_state"]["captured"]
+    engine.go_count = room["game_state"].get("go_count", {p: 0 for p in room["game_state"]["players"]})
+    money_changes = engine.settle_money(winner)
+
+    users, u_sha = load_json("data/users.json")
+    for p_id, diff in money_changes.items():
+        if p_id in users:
+            users[p_id]["money"] += diff
+    save_json("data/users.json", users, u_sha, f"Settle {mode}: winner {winner}")
+
+    st.session_state.last_winner = winner
+    room["status"] = "waiting"
+    room["game_state"] = None
+    save_json("data/rooms.json", rooms, r_sha, "Game finished")
+
+# 메인 라우팅
+if st.session_state.user_id is None:
+    login_page()
+elif st.session_state.room_id is None:
+    lobby_page()
+else:
+    room_page()
