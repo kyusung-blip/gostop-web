@@ -711,7 +711,8 @@
     tbody.innerHTML = state.players.map(p => {
       const sc = r.scores[p] ?? 0;
       const diff = r.changes[p] ?? 0;
-      const bal = r.balances[p] ?? 0;
+      const bal = r.balances[p];
+      const balStr = (bal === "∞") ? "∞ 원" : `${(bal ?? 0).toLocaleString()}원`;
       const diffCls = diff > 0 ? "money-plus" : (diff < 0 ? "money-minus" : "");
       const diffStr = diff > 0 ? `+${diff.toLocaleString()}원` : `${diff.toLocaleString()}원`;
       const crown = (r.winner === p) ? "👑 " : "";
@@ -720,7 +721,7 @@
           <td><b>${crown}${p}</b></td>
           <td>${sc}점</td>
           <td class="${diffCls}">${diffStr}</td>
-          <td>${bal.toLocaleString()}원</td>
+          <td>${balStr}</td>
         </tr>`;
     }).join("");
 
