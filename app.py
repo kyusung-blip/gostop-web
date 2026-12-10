@@ -49,13 +49,11 @@ def render_captured_html(captured_dict, title_text, is_turn=False, hand_count=0,
     bg_color = "rgba(0, 45, 20, 0.85)" if is_turn else "rgba(0, 30, 12, 0.72)"
     turn_badge = "<span style='background:#FFD54F; color:#000; padding:2px 6px; border-radius:4px; font-size:12px; font-weight:bold; margin-left:6px;'>차례</span>" if is_turn else ""
     
-    # 상대편 남은 손패 뒷면 표시
     back_cards_html = ""
     if show_hand_back and hand_count > 0:
         backs = "".join(["<div style='width:18px; height:28px; background:#B71C1C; border:1px solid #FFF; border-radius:3px; display:inline-block; margin-right:2px;'></div>" for _ in range(hand_count)])
         back_cards_html = f"<div style='margin-top:4px;'>남은 패: {backs} ({hand_count}장)</div>"
 
-    # 광 / 열끗 / 띠 / 피 4구역 카드 렌더링
     categories = ["광", "열끗", "띠", "피"]
     cat_html_blocks = ""
     for cat in categories:
@@ -63,63 +61,51 @@ def render_captured_html(captured_dict, title_text, is_turn=False, hand_count=0,
         imgs = ""
         for idx, c in enumerate(cards):
             b64 = get_card_base64(c)
-            # 카드가 많아지면 살짝 겹쳐 보이게 배치
             margin_left = "-14px" if idx > 0 else "0px"
             imgs += f"<img src='data:image/png;base64,{b64}' style='width:34px; height:51px; border-radius:3px; border:1px solid #222; margin-left:{margin_left}; box-shadow: 1px 1px 3px rgba(0,0,0,0.6);'/>"
         
         if not imgs:
             imgs = "<span style='color:rgba(255,255,255,0.3); font-size:11px;'>없음</span>"
             
-        cat_html_blocks += f"""
-        <div style='background:rgba(0,0,0,0.25); padding:5px 7px; border-radius:6px; min-height:68px;'>
-            <div style='color:#A5D6A7; font-size:11px; font-weight:bold; margin-bottom:4px;'>{cat} ({len(cards)})</div>
-            <div style='display:flex; align-items:center; flex-wrap:wrap;'>{imgs}</div>
-        </div>
-        """
+        # [수정 핵심] 줄바꿈과 들여쓰기 없이 한 줄 문자열로 결합
+        cat_html_blocks += (
+            f"<div style='background:rgba(0,0,0,0.25); padding:5px 7px; border-radius:6px; min-height:68px;'>"
+            f"<div style='color:#A5D6A7; font-size:11px; font-weight:bold; margin-bottom:4px;'>{cat} ({len(cards)})</div>"
+            f"<div style='display:flex; align-items:center; flex-wrap:wrap;'>{imgs}</div>"
+            f"</div>"
+        )
 
-    return f"""
-    <div style='background:{bg_color}; border:{border_style}; border-radius:12px; padding:12px; color:white; margin-bottom:10px; box-shadow: 0 4px 10px rgba(0,0,0,0.3);'>
-        <div style='font-size:15px; font-weight:bold; margin-bottom:4px;'>{title_text} {turn_badge}</div>
-        {back_cards_html}
-        <div style='display:grid; grid-template-columns: repeat(4, 1fr); gap:6px; margin-top:8px;'>
-            {cat_html_blocks}
-        </div>
-    </div>
-    """
+    return (
+        f"<div style='background:{bg_color}; border:{border_style}; border-radius:12px; padding:12px; color:white; margin-bottom:10px; box-shadow: 0 4px 10px rgba(0,0,0,0.3);'>"
+        f"<div style='font-size:15px; font-weight:bold; margin-bottom:4px;'>{title_text} {turn_badge}</div>"
+        f"{back_cards_html}"
+        f"<div style='display:grid; grid-template-columns: repeat(4, 1fr); gap:6px; margin-top:8px;'>{cat_html_blocks}</div>"
+        f"</div>"
+    )
 
 def render_center_mat_html(board_cards, deck_count):
     """중앙 진녹색 화투 장판(담요) + 중앙 덱 더미 + 바닥패 렌더링"""
     board_imgs = ""
     for c in board_cards:
         b64 = get_card_base64(c)
-        board_imgs += f"""
-        <div style='margin:4px; text-align:center;'>
-            <img src='data:image/png;base64,{b64}' style='width:58px; height:87px; border-radius:5px; border:1px solid #111; box-shadow: 2px 3px 6px rgba(0,0,0,0.5);'/>
-        </div>
-        """
+        # [수정 핵심] 줄바꿈과 들여쓰기 없이 한 줄 문자열로 결합
+        board_imgs += (
+            f"<div style='margin:4px; text-align:center;'>"
+            f"<img src='data:image/png;base64,{b64}' style='width:58px; height:87px; border-radius:5px; border:1px solid #111; box-shadow: 2px 3px 6px rgba(0,0,0,0.5);'/>"
+            f"</div>"
+        )
     if not board_imgs:
         board_imgs = "<div style='color:#C8E6C9; padding:20px;'>바닥 패가 모두 비었습니다!</div>"
 
-    return f"""
-    <div style='
-        background: radial-gradient(circle, #1B5E20 0%, #0D3B14 100%);
-        border: 6px solid #4E342E;
-        border-radius: 18px;
-        padding: 18px;
-        box-shadow: inset 0 0 25px rgba(0,0,0,0.7), 0 6px 15px rgba(0,0,0,0.4);
-        margin: 8px 0;
-    '>
-        <div style='display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;'>
-            <span style='color:#E8F5E9; font-weight:bold; font-size:14px;'>🌿 바닥 장판 (펼쳐진 패)</span>
-            <span style='background:#B71C1C; color:#FFF; padding:4px 10px; border-radius:6px; border:1px solid #FFD54F; font-size:13px; font-weight:bold;'>
-                🎴 남은 덱: {deck_count}장
-            </span>
-        </div>
-        <div style='display:flex; flex-wrap:wrap; justify-content:center; align-items:center; min-height:110px;'>
-            {board_imgs}
-        </div>
-    </div>
-    """
+    return (
+        f"<div style='background: radial-gradient(circle, #1B5E20 0%, #0D3B14 100%); border: 6px solid #4E342E; border-radius: 18px; padding: 18px; box-shadow: inset 0 0 25px rgba(0,0,0,0.7), 0 6px 15px rgba(0,0,0,0.4); margin: 8px 0;'>"
+        f"<div style='display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;'>"
+        f"<span style='color:#E8F5E9; font-weight:bold; font-size:14px;'>🌿 바닥 장판 (펼쳐진 패)</span>"
+        f"<span style='background:#B71C1C; color:#FFF; padding:4px 10px; border-radius:6px; border:1px solid #FFD54F; font-size:13px; font-weight:bold;'>🎴 남은 덱: {deck_count}장</span>"
+        f"</div>"
+        f"<div style='display:flex; flex-wrap:wrap; justify-content:center; align-items:center; min-height:110px;'>{board_imgs}</div>"
+        f"</div>"
+    )
 
 def sync_heartbeat_if_needed(uid):
     now = time.time()
