@@ -133,6 +133,7 @@
   .room-topbar {
     display: flex; justify-content: space-between; align-items: center;
     margin-bottom: 6px; padding: 4px 2px;
+    gap: 6px;
   }
   #turn-banner, #halli-banner {
     padding: 8px 10px; border-radius: 8px; font-size: 13px; font-weight: bold;
@@ -236,6 +237,63 @@
   .anim-top { animation: flyUp 0.8s cubic-bezier(0.25, 1, 0.5, 1) forwards; }
   .anim-left { animation: flyLeft 0.8s cubic-bezier(0.25, 1, 0.5, 1) forwards; }
   .anim-right { animation: flyRight 0.8s cubic-bezier(0.25, 1, 0.5, 1) forwards; }
+
+  /* 롤 연속킬 스타일 고(GO) 아나운서 중앙 배너 */
+  #go-announcer-overlay {
+    display: none;
+    position: fixed;
+    top: 38%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    z-index: 180;
+    pointer-events: none;
+    text-align: center;
+    width: 92%;
+    max-width: 440px;
+  }
+  .go-banner-card {
+    background: linear-gradient(135deg, rgba(140, 12, 12, 0.96) 0%, rgba(25, 8, 8, 0.96) 100%);
+    border: 3px solid #FFD54F;
+    border-radius: 18px;
+    padding: 16px 20px;
+    box-shadow: 0 0 35px rgba(255, 193, 7, 0.85), 0 12px 30px rgba(0, 0, 0, 0.9);
+    animation: goPopIn 0.45s cubic-bezier(0.18, 0.89, 0.32, 1.28) forwards;
+  }
+  .go-emblem {
+    font-size: 44px;
+    line-height: 1.1;
+    filter: drop-shadow(0 0 10px #FF6F00);
+  }
+  .go-count-title {
+    font-size: 28px;
+    font-weight: 900;
+    color: #FFD54F;
+    text-shadow: 0 3px 8px rgba(0, 0, 0, 0.9);
+    margin: 4px 0;
+    letter-spacing: 1px;
+  }
+  .go-subtitle {
+    font-size: 16px;
+    font-weight: 800;
+    color: #FFFFFF;
+    text-shadow: 0 2px 6px rgba(0, 0, 0, 0.9);
+  }
+  .go-actor-tag {
+    display: inline-block;
+    margin-top: 6px;
+    background: rgba(255, 213, 79, 0.22);
+    border: 1px solid #FFD54F;
+    color: #FFF9C4;
+    font-size: 12px;
+    font-weight: bold;
+    padding: 2px 10px;
+    border-radius: 20px;
+  }
+  @keyframes goPopIn {
+    0% { transform: scale(0.35); opacity: 0; }
+    70% { transform: scale(1.08); opacity: 1; }
+    100% { transform: scale(1.0); opacity: 1; }
+  }
 
   /* 내 손패 그리드 및 바닥 패 일치 추천 효과 */
   #my-hand-grid {
@@ -616,12 +674,16 @@
   <!-- 4. 대기실 & 실시간 게임방 화면 -->
   <div id="screen-room" class="screen">
     <div class="room-topbar">
-      <div style="font-size:15px; font-weight:bold;" id="room-header-title">🎮 게임방</div>
-      <div style="display:flex; gap:6px;">
+      <div style="font-size:14px; font-weight:bold; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" id="room-header-title">🎮 게임방</div>
+      <div style="display:flex; gap:5px; flex-shrink:0;">
+        <button id="btn-sound-toggle" class="btn-secondary btn-sm" style="background:#37474F;" onclick="toggleSound()">🔊 소리</button>
         <button id="btn-jokbo-toggle" class="btn-secondary btn-sm" style="background:#1565C0;" onclick="toggleJokboPopup()">📜 족보</button>
         <button class="btn-danger btn-sm" onclick="leaveRoom()">🚪 나가기</button>
       </div>
     </div>
+
+    <!-- 롤 연속킬 아나운서 스타일 GO 중앙 오버레이 -->
+    <div id="go-announcer-overlay"></div>
 
     <!-- 게임 화면을 가리지 않는 반투명 미니 족보 팝업 -->
     <div id="jokbo-popup" class="jokbo-floating">
@@ -774,8 +836,225 @@
 </div>
 
 <script>
+  // =========================================
+  // Web Audio API + 롤(LoL) 연속킬 아나운서 사운드 엔진
+  // =========================================
+  let soundEnabled = true;
+  let audioCtx = null;
+
+  let prevInviteRoomId = null;
+  let prevRoomStatus = null;
+  let prevHalliEventTs = 0;
+  let prevGoCounts = {};
+  let goBannerTimer = null;
+
+  function initAudio() {
+    if (!audioCtx) {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (AudioContext) audioCtx = new AudioContext();
+    }
+    if (audioCtx && audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+  }
+
+  document.addEventListener("pointerdown", initAudio, { once: false });
+
+  function toggleSound() {
+    soundEnabled = !soundEnabled;
+    const btn = document.getElementById("btn-sound-toggle");
+    if (btn) {
+      btn.innerText = soundEnabled ? "🔊 소리" : "🔇 음소거";
+      btn.style.background = soundEnabled ? "#37474F" : "#616161";
+    }
+    if (!soundEnabled && "speechSynthesis" in window) {
+      window.speechSynthesis.cancel();
+    }
+    if (soundEnabled) {
+      initAudio();
+      playSfx("flip");
+    }
+  }
+
+  function playTone(freq, type, duration, delay = 0, vol = 0.22, slideTo = null) {
+    if (!soundEnabled) return;
+    initAudio();
+    if (!audioCtx) return;
+
+    const now = audioCtx.currentTime + delay;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (slideTo) {
+      osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+    }
+
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(vol, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
+  }
+
+  function playNoiseSnap(duration = 0.055, vol = 0.28, filterFreq = 1800) {
+    if (!soundEnabled) return;
+    initAudio();
+    if (!audioCtx) return;
+
+    const bufferSize = Math.floor(audioCtx.sampleRate * duration);
+    const buffer = audioCtx.createBuffer(1, bufferSize, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < bufferSize; i++) {
+      data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (bufferSize * 0.25));
+    }
+
+    const noise = audioCtx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = "bandpass";
+    filter.frequency.value = filterFreq;
+
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(audioCtx.destination);
+    noise.start();
+  }
+
+  function playSfx(kind) {
+    if (!soundEnabled) return;
+    initAudio();
+
+    switch (kind) {
+      case "invite": // 1. 초대가 왔을 때 ("딩-동!")
+        playTone(659.25, "sine", 0.22, 0.00, 0.25);
+        playTone(523.25, "sine", 0.38, 0.18, 0.25);
+        break;
+
+      case "join": // 2. 방에 접속했을 때
+        playTone(440.00, "triangle", 0.14, 0.00, 0.20);
+        playTone(554.37, "triangle", 0.14, 0.09, 0.20);
+        playTone(659.25, "triangle", 0.24, 0.18, 0.22);
+        break;
+
+      case "start": // 3-1. 게임 시작할 때
+        playTone(523.25, "triangle", 0.13, 0.00, 0.24);
+        playTone(659.25, "triangle", 0.13, 0.10, 0.24);
+        playTone(783.99, "triangle", 0.13, 0.20, 0.24);
+        playTone(1046.50, "triangle", 0.32, 0.30, 0.28);
+        break;
+
+      case "end_win": // 3-2. 게임 끝났을 때 (승리 팡파레)
+        playTone(523.25, "triangle", 0.15, 0.00, 0.25);
+        playTone(659.25, "triangle", 0.15, 0.12, 0.25);
+        playTone(783.99, "triangle", 0.15, 0.24, 0.25);
+        playTone(1046.50, "sine", 0.45, 0.36, 0.30);
+        playTone(1318.51, "sine", 0.45, 0.36, 0.18);
+        break;
+
+      case "end_draw": // 3-3. 게임 끝났을 때 (무승부)
+        playTone(440.00, "sine", 0.20, 0.00, 0.20);
+        playTone(392.00, "sine", 0.35, 0.18, 0.20);
+        break;
+
+      case "match": // 4. 고스톱 패를 맞췄을 때 ("착!")
+        playNoiseSnap(0.065, 0.38, 1600);
+        playTone(220, "sine", 0.07, 0.00, 0.30, 90);
+        playTone(880, "sine", 0.16, 0.05, 0.18);
+        break;
+
+      case "bell": // 5-1. 할리갈리 종 눌렀을 때 ("땡~!")
+        playTone(1567.98, "sine", 0.75, 0.00, 0.32);
+        playTone(3135.96, "sine", 0.45, 0.00, 0.14);
+        playTone(4698.63, "sine", 0.25, 0.00, 0.08);
+        break;
+
+      case "bell_fail": // 5-2. 할리갈리 잘못 종 눌렀을 때 ("띡!")
+        playTone(190, "sawtooth", 0.18, 0.00, 0.22, 130);
+        break;
+
+      case "flip": // 6. 할리갈리 패를 뒤집었을 때 ("탁!")
+        playNoiseSnap(0.045, 0.26, 2600);
+        playTone(340, "triangle", 0.05, 0.00, 0.16, 520);
+        break;
+    }
+  }
+
+  // 롤 연속킬 아나운서 멘트 & 웅장한 효과음 + 중앙 배너 표시
+  function getGoAnnouncementInfo(goNum) {
+    if (goNum === 1) return { emblem: "🔥", title: "1고!", subtitle: "승부의 시작!", voice: "1고!" };
+    if (goNum === 2) return { emblem: "🔥🔥", title: "2고!", subtitle: "기세를 올립니다!", voice: "2고!" };
+    if (goNum === 3) return { emblem: "⚔️🔥", title: "3고!", subtitle: "학살 중입니다!", voice: "3고! 학살 중입니다!" };
+    if (goNum === 4) return { emblem: "💥🔥", title: "4고!", subtitle: "미쳐 날뛰고 있습니다!", voice: "4고! 미쳐 날뛰고 있습니다!" };
+    if (goNum === 5) return { emblem: "⚡👑", title: "5고!", subtitle: "도저히 막을 수 없습니다!", voice: "5고! 도저히 막을 수 없습니다!" };
+    if (goNum === 6) return { emblem: "🌪️👑", title: "6고!", subtitle: "지배하고 있습니다!", voice: "6고! 지배하고 있습니다!" };
+    if (goNum === 7) return { emblem: "🐉👑", title: "7고!", subtitle: "전설의 출현!", voice: "7고! 전설의 출현!" };
+    return { emblem: "🏆👑", title: `${goNum}고!`, subtitle: "전설적입니다!", voice: `${goNum}고! 전설적입니다!` };
+  }
+
+  function triggerGoAnnouncement(actorUid, goNum) {
+    const info = getGoAnnouncementInfo(goNum);
+
+    // 1. 방 참여자 모두에게 보이는 중앙 배너 표시
+    const overlay = document.getElementById("go-announcer-overlay");
+    if (overlay) {
+      overlay.innerHTML = `
+        <div class="go-banner-card">
+          <div class="go-emblem">${info.emblem}</div>
+          <div class="go-count-title">${info.title}</div>
+          <div class="go-subtitle">${info.subtitle}</div>
+          <div class="go-actor-tag">👤 ${actorUid}님의 외침</div>
+        </div>
+      `;
+      overlay.style.display = "block";
+      if (goBannerTimer) clearTimeout(goBannerTimer);
+      goBannerTimer = setTimeout(() => {
+        overlay.style.display = "none";
+      }, 2400);
+    }
+
+    if (!soundEnabled) return;
+    initAudio();
+
+    // 2. 롤 아나운서 느낌의 웅장한 저음 임팩트 + 금속 팡파레 사운드
+    playTone(110, "sawtooth", 0.35, 0.00, 0.25, 55); // 묵직한 베이스 붐
+    if (goNum >= 3) {
+      playTone(293.66, "triangle", 0.18, 0.04, 0.22); // D4
+      playTone(440.00, "triangle", 0.22, 0.12, 0.24); // A4
+      playTone(587.33, "triangle", 0.38, 0.20, 0.26); // D5
+    } else {
+      playTone(392.00, "triangle", 0.18, 0.04, 0.22); // G4
+      playTone(523.25, "triangle", 0.28, 0.14, 0.24); // C5
+    }
+
+    // 3. 한국어 TTS 아나운서 음성 출력 (약간 낮고 힘있는 톤)
+    if ("speechSynthesis" in window) {
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(info.voice);
+        utter.lang = "ko-KR";
+        utter.rate = 0.96;   // 또박또박 무게감 있는 속도
+        utter.pitch = 0.85;  // 롤 아나운서처럼 낮고 웅장한 톤
+        utter.volume = 1.0;
+        window.speechSynthesis.speak(utter);
+      } catch (e) {}
+    }
+  }
+
+  // =========================================
+  // 앱 상태 및 화면 전환 관리
+  // =========================================
   let currentUser = localStorage.getItem("gostop_uid") || null;
-  let selectedPortalGame = "gostop"; // "gostop" 또는 "halligalli"
+  let selectedPortalGame = "gostop";
   let currentRoom = null;
   let ws = null;
   let lobbyTimer = null;
@@ -881,6 +1160,7 @@
     showScreen("screen-hub");
     document.getElementById("result-modal").style.display = "none";
     document.getElementById("jokbo-popup").style.display = "none";
+    document.getElementById("go-announcer-overlay").style.display = "none";
     document.getElementById("hub-uid").innerText = currentUser;
     refreshLobbyData();
     if (lobbyTimer) clearInterval(lobbyTimer);
@@ -899,6 +1179,7 @@
     showScreen("screen-lobby");
     document.getElementById("result-modal").style.display = "none";
     document.getElementById("jokbo-popup").style.display = "none";
+    document.getElementById("go-announcer-overlay").style.display = "none";
     document.getElementById("friend-add-msg").innerText = "";
 
     if (selectedPortalGame === "halligalli") {
@@ -937,6 +1218,10 @@
       let inviteHtml = "";
       if (data.invite) {
         const inv = data.invite;
+        if (prevInviteRoomId !== inv.room_id) {
+          prevInviteRoomId = inv.room_id;
+          playSfx("invite"); // 1. 초대가 왔을 때 사운드
+        }
         const pointTxt = inv.game_type === "halligalli" ? "실수 -1점" : `점당 ${inv.point.toLocaleString()}원`;
         inviteHtml = `
           <div class="invite-banner">
@@ -948,6 +1233,8 @@
               <button class="btn-danger" onclick="declineInvite()">거절</button>
             </div>
           </div>`;
+      } else {
+        prevInviteRoomId = null;
       }
       document.getElementById("hub-invite-area").innerHTML = inviteHtml;
       document.getElementById("invite-area").innerHTML = inviteHtml;
@@ -1073,11 +1360,17 @@
   // =========================================
   function connectToRoom(roomId) {
     currentRoom = roomId;
+    prevRoomStatus = null;
+    prevGoCounts = {};
     if (lobbyTimer) clearInterval(lobbyTimer);
     showScreen("screen-room");
 
     const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
     ws = new WebSocket(`${proto}//${window.location.host}/ws/${roomId}/${encodeURIComponent(currentUser)}`);
+
+    ws.onopen = () => {
+      playSfx("join"); // 2. 방에 접속했을 때 사운드
+    };
 
     ws.onmessage = (event) => {
       const msg = JSON.parse(event.data);
@@ -1104,6 +1397,7 @@
   function cleanupRoomAndReturnLobby() {
     currentRoom = null;
     document.getElementById("jokbo-popup").style.display = "none";
+    document.getElementById("go-announcer-overlay").style.display = "none";
     if (ws) { try { ws.close(); } catch(e) {} ws = null; }
     enterLobby();
   }
@@ -1126,9 +1420,19 @@
       ? `🔔 [${state.mode}] 방: ${state.room_id}`
       : `🎴 [${state.mode}] 방: ${state.room_id} (점당 ${state.point.toLocaleString()}원)`;
 
-    // 할리갈리 방에서는 족보 버튼 및 팝업 숨김
     document.getElementById("btn-jokbo-toggle").style.display = isHalli ? "none" : "inline-block";
     if (isHalli) document.getElementById("jokbo-popup").style.display = "none";
+
+    // 3. 게임 시작 / 종료 사운드 감지
+    if (prevRoomStatus !== state.status) {
+      if (state.status === "playing") {
+        prevGoCounts = {};
+        playSfx("start");
+      } else if (state.status === "finished" && state.last_result) {
+        playSfx(state.last_result.is_draw ? "end_draw" : "end_win");
+      }
+      prevRoomStatus = state.status;
+    }
 
     if (state.status === "waiting") {
       document.getElementById("waiting-view").style.display = "block";
@@ -1372,6 +1676,12 @@
 
     if (hg.lastEvent && hg.lastEvent.msg) {
       document.getElementById("halli-event-log").innerText = hg.lastEvent.msg;
+      if (hg.lastEvent.ts && hg.lastEvent.ts !== prevHalliEventTs) {
+        prevHalliEventTs = hg.lastEvent.ts;
+        if (hg.lastEvent.type === "flip") playSfx("flip");           // 6. 패 뒤집을 때 사운드
+        else if (hg.lastEvent.type === "bell_ok") playSfx("bell");   // 5. 종 치기 성공 사운드
+        else if (hg.lastEvent.type === "bell_fail") playSfx("bell_fail");
+      }
     }
   }
 
@@ -1432,6 +1742,17 @@
   function renderGameTable(mode, g) {
     playLock = false;
 
+    // 1고 ~ 8고 이상 증가 감지 시 방 참여자 전원에게 중앙 배너 & 롤 아나운서 사운드 출력
+    if (g.goCount) {
+      for (const [pUid, cnt] of Object.entries(g.goCount)) {
+        const oldCnt = prevGoCounts[pUid] ?? 0;
+        if (cnt > oldCnt && cnt >= 1) {
+          triggerGoAnnouncement(pUid, cnt);
+        }
+        prevGoCounts[pUid] = cnt;
+      }
+    }
+
     const banner = document.getElementById("turn-banner");
     if (g.isMyTurn) {
       banner.className = "turn-me";
@@ -1470,6 +1791,7 @@
     const act = g.lastAction;
     if (act && act.ts && act.ts !== lastRenderedActionTs && act.pairs && act.pairs.length > 0) {
       lastRenderedActionTs = act.ts;
+      playSfx("match"); // 4. 고스톱 패를 맞췄을 때 사운드
       let animClass = "anim-me";
       if (act.actor !== g.uid) {
         if (g.opponents.length === 1) animClass = "anim-top";
