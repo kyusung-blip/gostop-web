@@ -12,8 +12,9 @@ from pydantic import BaseModel
 
 from github_db import load_json, save_json
 from game_engine import GoStopEngine
+from halligalli_engine import HalliGalliEngine
 
-app = FastAPI(title="온라인 맞고 & 고스톱 실시간 서버")
+app = FastAPI(title="온라인 맞고 · 고스톱 & 할리갈리 서버")
 
 os.makedirs("static", exist_ok=True)
 
@@ -37,6 +38,13 @@ CARD_TYPES = {
     "bonus_2": "피", "bonus_3": "피"
 }
 
+FRUIT_KR = {
+    "strawberry": "딸기🍓",
+    "banana": "바나나🍌",
+    "lime": "라임🍈",
+    "plum": "자두🍇"
+}
+
 AI_PREFIX = "🤖컴퓨터"
 
 ROOMS: Dict[str, dict] = {}
@@ -44,30 +52,39 @@ ONLINE_USERS: Dict[str, float] = {}
 PENDING_INVITES: Dict[str, dict] = {}
 LAST_WINNERS: Dict[str, str] = {}
 
+
 class AuthRequest(BaseModel):
     uid: str
     pw: str
+
 
 class AddFriendRequest(BaseModel):
     uid: str
     target_uid: str
 
+
 class CreateRoomRequest(BaseModel):
     uid: str
-    mode: str
-    point: int
+    game_type: str = "gostop"  # "gostop" 또는 "halligalli"
+    mode: str                  # "맞고", "고스톱", "할리갈리"
+    point: int = 500
+    max_players: int = 2
+
 
 class JoinRoomRequest(BaseModel):
     uid: str
     room_id: str
+
 
 class InviteRequest(BaseModel):
     from_uid: str
     to_uid: str
     room_id: str
 
+
 def is_ai(uid: str) -> bool:
     return uid.startswith(AI_PREFIX)
+
 
 # -----------------------------------------
 # WebSocket 실시간 연결 관리자
@@ -105,10 +122,13 @@ class RoomConnectionManager:
             except Exception:
                 pass
 
+
 manager = RoomConnectionManager()
+
 
 def get_month(card_str: str) -> str:
     return card_str.split("_")[0]
+
 
 def card_priority(card_str: str) -> int:
     if card_str in ("bonus_2", "bonus_3", "11_4", "12_4", "9_1"):
@@ -122,16 +142,19 @@ def card_priority(card_str: str) -> int:
         return 25
     return 10
 
+
 def add_to_captured(captured_dict: dict, player: str, cards: List[str]):
     for c in cards:
         c_type = CARD_TYPES.get(c, "피")
         captured_dict[player][c_type].append(c)
+
 
 def calc_player_score(room: dict, gs: dict, uid: str) -> int:
     engine = GoStopEngine(gs["players"], room["point"], mode=room["mode"])
     engine.captured = gs["captured"]
     engine.go_count = gs.get("go_count", {p: 0 for p in gs["players"]})
     return engine.calculate_score(uid)
+
 
 def init_new_game(room_id: str, room: dict):
     players = list(room["players"])
@@ -140,28 +163,44 @@ def init_new_game(room_id: str, room: dict):
         w_idx = players.index(last_w)
         players = players[w_idx:] + players[:w_idx]
 
-    mode = room["mode"]
-    engine = GoStopEngine(players, room["point"], mode=mode)
     room["status"] = "playing"
     room["last_result"] = None
     room["rematch_votes"] = {}
-    room["game_state"] = {
-        "players": players,
-        "hands": engine.hands,
-        "board": engine.board,
-        "captured": engine.captured,
-        "deck": engine.deck,
-        "go_count": engine.go_count,
-        "last_go_score": {p: 0 for p in players},
-        "awaiting_gostop": False,
-        "turn_idx": 0,
-        "pending_choice": None,
-        "last_action": None
-    }
+
+    if room.get("game_type") == "halligalli":
+        hg = HalliGalliEngine(players)
+        room["game_state"] = {
+            "players": players,
+            "closed_piles": hg.closed_piles,
+            "open_piles": hg.open_piles,
+            "penalties": hg.penalties,
+            "turn_idx": 0,
+            "bell_round": 0,
+            "last_event": {"msg": "게임을 시작합니다! 순서대로 카드를 뒤집어 주세요.", "type": "info", "ts": time.time()}
+        }
+    else:
+        mode = room["mode"]
+        engine = GoStopEngine(players, room["point"], mode=mode)
+        room["game_state"] = {
+            "players": players,
+            "hands": engine.hands,
+            "board": engine.board,
+            "captured": engine.captured,
+            "deck": engine.deck,
+            "go_count": engine.go_count,
+            "last_go_score": {p: 0 for p in players},
+            "awaiting_gostop": False,
+            "turn_idx": 0,
+            "pending_choice": None,
+            "last_action": None
+        }
+
 
 def build_player_payload(room_id: str, room: dict, uid: str) -> dict:
+    game_type = room.get("game_type", "gostop")
     base = {
         "room_id": room_id,
+        "game_type": game_type,
         "host": room["host"],
         "mode": room["mode"],
         "max_players": room["max_players"],
@@ -175,14 +214,38 @@ def build_player_payload(room_id: str, room: dict, uid: str) -> dict:
         return base
 
     gs = room["game_state"]
-    mode = room["mode"]
     players = gs["players"]
     current_turn = players[gs["turn_idx"]]
     is_my_turn = (current_turn == uid) and (room["status"] == "playing")
+
+    if game_type == "halligalli":
+        # 시계 방향 배치를 위해 나를 기준(0번)으로 시계 방향 순서 정렬
+        my_idx = players.index(uid) if uid in players else 0
+        clockwise_players = players[my_idx:] + players[:my_idx]
+        seats = {}
+        for p in players:
+            top_card = gs["open_piles"][p][-1] if gs["open_piles"][p] else None
+            seats[p] = {
+                "closedCount": len(gs["closed_piles"][p]),
+                "openCount": len(gs["open_piles"][p]),
+                "topCard": top_card,
+                "penalties": gs["penalties"].get(p, 0)
+            }
+        base["halligalli"] = {
+            "uid": uid,
+            "clockwisePlayers": clockwise_players,
+            "currentTurn": current_turn,
+            "isMyTurn": is_my_turn,
+            "seats": seats,
+            "lastEvent": gs.get("last_event")
+        }
+        return base
+
+    # 고스톱 페이로드
+    mode = room["mode"]
     stop_target = 7 if mode == "맞고" else 3
     pending = gs.get("pending_choice")
     awaiting_gostop = gs.get("awaiting_gostop", False)
-
     scores = {p: calc_player_score(room, gs, p) for p in players}
 
     my_idx = players.index(uid) if uid in players else 0
@@ -208,6 +271,7 @@ def build_player_payload(room_id: str, room: dict, uid: str) -> dict:
     }
     return base
 
+
 # -----------------------------------------
 # 기본 웹 페이지 & REST API 엔드포인트
 # -----------------------------------------
@@ -215,14 +279,21 @@ def build_player_payload(room_id: str, room: dict, uid: str) -> dict:
 async def serve_index():
     return FileResponse("static/index.html")
 
+
 @app.post("/api/login")
 async def api_login(req: AuthRequest):
     uid = req.uid.strip()
     users, _ = load_json("data/users.json")
     if uid in users and users[uid]["pw"] == req.pw:
         ONLINE_USERS[uid] = time.time()
-        return {"ok": True, "uid": uid, "money": users[uid]["money"]}
+        return {
+            "ok": True,
+            "uid": uid,
+            "money": users[uid].get("money", 100000),
+            "halli_wins": users[uid].get("halli_wins", 0)
+        }
     raise HTTPException(status_code=401, detail="아이디 또는 비밀번호가 일치하지 않습니다.")
+
 
 @app.post("/api/signup")
 async def api_signup(req: AuthRequest):
@@ -239,13 +310,15 @@ async def api_signup(req: AuthRequest):
     users[uid] = {
         "pw": pw,
         "money": 100000,
+        "halli_wins": 0,
         "friends": [],
         "invite": None,
         "last_seen": time.time()
     }
     save_json("data/users.json", users, sha, f"Create user: {uid}")
     ONLINE_USERS[uid] = time.time()
-    return {"ok": True, "uid": uid, "money": 100000}
+    return {"ok": True, "uid": uid, "money": 100000, "halli_wins": 0}
+
 
 @app.post("/api/friends/add")
 async def api_add_friend(req: AddFriendRequest):
@@ -270,6 +343,7 @@ async def api_add_friend(req: AddFriendRequest):
     save_json("data/users.json", users, sha, f"{uid} added friend {target}")
     return {"ok": True, "added": target}
 
+
 @app.get("/api/lobby/{uid}")
 async def api_lobby(uid: str):
     ONLINE_USERS[uid] = time.time()
@@ -290,26 +364,28 @@ async def api_lobby(uid: str):
         PENDING_INVITES.pop(uid, None)
         invite = None
 
-    # 현재 개설된 모든 방 목록 구성 (인원 1/2, 2/3 및 대기중/게임중 상태 포함)
     room_list = []
     for rid, r in ROOMS.items():
         room_list.append({
             "room_id": rid,
+            "game_type": r.get("game_type", "gostop"),
             "host": r["host"],
             "mode": r["mode"],
             "point": r["point"],
             "curr_players": len(r["players"]),
             "max_players": r["max_players"],
             "players": r["players"],
-            "status": r["status"]  # "waiting" 또는 "playing" / "finished"
+            "status": r["status"]
         })
 
     return {
-        "money": me["money"],
+        "money": me.get("money", 100000),
+        "halli_wins": me.get("halli_wins", 0),
         "friends": friends_status,
         "invite": invite,
         "rooms": room_list
     }
+
 
 @app.post("/api/invite")
 async def api_invite(req: InviteRequest):
@@ -319,23 +395,33 @@ async def api_invite(req: InviteRequest):
     PENDING_INVITES[req.to_uid] = {
         "from": req.from_uid,
         "room_id": req.room_id,
+        "game_type": room.get("game_type", "gostop"),
         "mode": room["mode"],
         "point": room["point"]
     }
     return {"ok": True}
+
 
 @app.post("/api/invite/decline/{uid}")
 async def api_decline_invite(uid: str):
     PENDING_INVITES.pop(uid, None)
     return {"ok": True}
 
+
 @app.post("/api/rooms/create")
 async def api_create_room(req: CreateRoomRequest):
     room_id = str(uuid.uuid4())[:6].upper()
-    max_p = 2 if req.mode == "맞고" else 3
+    if req.game_type == "halligalli":
+        max_p = max(2, min(4, req.max_players))
+        mode_name = f"할리갈리 {max_p}인"
+    else:
+        max_p = 2 if req.mode == "맞고" else 3
+        mode_name = req.mode
+
     ROOMS[room_id] = {
+        "game_type": req.game_type,
         "host": req.uid,
-        "mode": req.mode,
+        "mode": mode_name,
         "max_players": max_p,
         "players": [req.uid],
         "point": req.point,
@@ -345,6 +431,7 @@ async def api_create_room(req: CreateRoomRequest):
         "rematch_votes": {}
     }
     return {"ok": True, "room_id": room_id}
+
 
 @app.post("/api/rooms/join")
 async def api_join_room(req: JoinRoomRequest):
@@ -360,10 +447,208 @@ async def api_join_room(req: JoinRoomRequest):
         room["players"].append(req.uid)
     PENDING_INVITES.pop(req.uid, None)
     await manager.broadcast_room_state(rid)
-    return {"ok": True, "room_id": rid}
+    return {"ok": True, "room_id": rid, "game_type": room.get("game_type", "gostop")}
+
 
 # -----------------------------------------
-# 게임 규칙 진행 헬퍼 함수
+# 할리갈리 게임 엔진 처리 (실시간 오픈 & 0.01초 선착순 종 치기)
+# -----------------------------------------
+def halli_check_five(gs: dict) -> bool:
+    totals = {"strawberry": 0, "banana": 0, "lime": 0, "plum": 0}
+    for p in gs["players"]:
+        if gs["open_piles"][p]:
+            top = gs["open_piles"][p][-1]
+            totals[top["fruit"]] += top["count"]
+    return any(cnt == 5 for cnt in totals.values())
+
+
+def halli_next_turn(room_id: str, room: dict):
+    gs = room["game_state"]
+    players = gs["players"]
+    n = len(players)
+
+    # 남은 뒷면 카드가 있는 다음 사람 찾기
+    for step in range(1, n + 1):
+        cand_idx = (gs["turn_idx"] + step) % n
+        cand_p = players[cand_idx]
+        if len(gs["closed_piles"][cand_p]) > 0:
+            gs["turn_idx"] = cand_idx
+            return
+
+    # 모든 플레이어의 뒷면 카드가 소진되면 게임 종료 및 최종 점수 정산!
+    finish_halligalli_game(room_id, room)
+
+
+def finish_halligalli_game(room_id: str, room: dict):
+    gs = room["game_state"]
+    players = gs["players"]
+
+    # 최종 점수 = 획득 카드 수 - 잘못 종 친 횟수(1회당 -1점)
+    score_map = {}
+    for p in players:
+        total_cards = len(gs["closed_piles"][p]) + len(gs["open_piles"][p])
+        pen = gs["penalties"].get(p, 0)
+        score_map[p] = {
+            "cards": total_cards,
+            "penalties": pen,
+            "final_score": total_cards - pen
+        }
+
+    # 최고 점수 판정
+    max_score = max(v["final_score"] for v in score_map.values())
+    top_players = [p for p, v in score_map.items() if v["final_score"] == max_score]
+
+    users, u_sha = load_json("data/users.json")
+    has_user_update = False
+
+    if len(top_players) == 1:
+        winner = top_players[0]
+        is_draw = False
+        winner_label = f"{winner} 최종 우승!"
+        LAST_WINNERS[room_id] = winner
+        if not is_ai(winner) and winner in users:
+            users[winner]["halli_wins"] = users[winner].get("halli_wins", 0) + 1
+            has_user_update = True
+    else:
+        winner = None
+        is_draw = True
+        winner_label = f"공동 1위 ({', '.join(top_players)})"
+
+    if has_user_update:
+        save_json("data/users.json", users, u_sha, f"HalliGalli win: {winner}")
+
+    wins_map = {
+        p: ("∞" if is_ai(p) else users[p].get("halli_wins", 0) if p in users else 0)
+        for p in players
+    }
+
+    room["last_result"] = {
+        "game_type": "halligalli",
+        "is_draw": is_draw,
+        "winner": winner,
+        "winner_label": winner_label,
+        "details": score_map,
+        "wins": wins_map,
+        "summary": "최종 점수 = 획득 카드 수 - 실수 패널티(1회당 -1점)"
+    }
+    room["rematch_votes"] = {p: ("yes" if is_ai(p) else "pending") for p in players}
+    room["status"] = "finished"
+
+
+async def handle_halli_ring_bell(room_id: str, room: dict, ringer: str):
+    """종 치기 실시간 판정 (5개 일치 시 바닥 카드 전부 획득, 불일치 시 패널티 -1점 누적)"""
+    gs = room["game_state"]
+    gs["bell_round"] = gs.get("bell_round", 0) + 1
+
+    if halli_check_five(gs):
+        collected = []
+        for p in gs["players"]:
+            collected.extend(gs["open_piles"][p])
+            gs["open_piles"][p] = []
+        random.shuffle(collected)
+        gs["closed_piles"][ringer] = collected + gs["closed_piles"][ringer]
+        gs["last_event"] = {
+            "msg": f"🔔 정답! {ringer}님이 가장 먼저 종을 쳐서 카드 {len(collected)}장을 획득했습니다!",
+            "type": "bell_ok",
+            "actor": ringer,
+            "ts": time.time()
+        }
+        # 방금 카드를 먹은 사람부터 다음 카드 오픈 시작
+        gs["turn_idx"] = gs["players"].index(ringer)
+        # 혹시 다른 사람들이 모두 0장이고 혼자 다 먹었다면 즉시 우승 종료
+        active_with_cards = [p for p in gs["players"] if len(gs["closed_piles"][p]) > 0]
+        if len(active_with_cards) <= 1:
+            finish_halligalli_game(room_id, room)
+    else:
+        gs["penalties"][ringer] = gs["penalties"].get(ringer, 0) + 1
+        gs["last_event"] = {
+            "msg": f"❌ 땡! 5개가 아닙니다! {ringer}님 패널티 -1점 누적 (총 {gs['penalties'][ringer]}회 실수)",
+            "type": "bell_fail",
+            "actor": ringer,
+            "ts": time.time()
+        }
+
+
+async def schedule_halli_ai_bell_if_five(room_id: str, expected_round: int):
+    """과일이 5개가 되었을 때 중간 실력 AI가 1.1~1.6초 반응 속도로 종 치기 시도"""
+    if room_id not in ROOMS:
+        return
+    room = ROOMS[room_id]
+    if room.get("game_type") != "halligalli" or room["status"] != "playing":
+        return
+
+    gs = room["game_state"]
+    ai_players = [p for p in gs["players"] if is_ai(p)]
+    if not ai_players or not halli_check_five(gs):
+        return
+
+    # 사람에게 먼저 누를 기회를 주는 중간 난이도 반응 시간 (1.15초 ~ 1.65초)
+    await asyncio.sleep(random.uniform(1.15, 1.65))
+    if room_id not in ROOMS or ROOMS[room_id]["status"] != "playing":
+        return
+
+    gs = ROOMS[room_id]["game_state"]
+    if gs.get("bell_round") == expected_round and halli_check_five(gs):
+        chosen_ai = random.choice(ai_players)
+        await handle_halli_ring_bell(room_id, ROOMS[room_id], chosen_ai)
+        await manager.broadcast_room_state(room_id)
+        if ROOMS[room_id]["status"] == "playing":
+            asyncio.create_task(process_halli_ai_turns(room_id))
+
+
+async def process_halli_ai_turns(room_id: str):
+    """할리갈리에서 AI 차례일 때 자동으로 카드를 뒤집는 루프"""
+    while room_id in ROOMS:
+        room = ROOMS[room_id]
+        if room.get("game_type") != "halligalli" or room["status"] != "playing":
+            break
+
+        gs = room["game_state"]
+        curr_uid = gs["players"][gs["turn_idx"]]
+        if not is_ai(curr_uid):
+            break
+
+        # 5개가 이미 만들어져 있다면 AI가 종 칠 시간을 잠깐 기다린 뒤 진행
+        if halli_check_five(gs):
+            await asyncio.sleep(1.3)
+            if room_id not in ROOMS or ROOMS[room_id]["status"] != "playing":
+                break
+            gs = ROOMS[room_id]["game_state"]
+            curr_uid = gs["players"][gs["turn_idx"]]
+            if not is_ai(curr_uid):
+                break
+
+        await asyncio.sleep(0.95)
+        if room_id not in ROOMS or ROOMS[room_id]["status"] != "playing":
+            break
+
+        gs = ROOMS[room_id]["game_state"]
+        curr_uid = gs["players"][gs["turn_idx"]]
+        if not is_ai(curr_uid):
+            break
+
+        if gs["closed_piles"][curr_uid]:
+            card = gs["closed_piles"][curr_uid].pop()
+            gs["open_piles"][curr_uid].append(card)
+            gs["bell_round"] = gs.get("bell_round", 0) + 1
+            gs["last_event"] = {
+                "msg": f"🃏 {curr_uid}님이 [{FRUIT_KR[card['fruit']]} {card['count']}개] 오픈!",
+                "type": "flip",
+                "actor": curr_uid,
+                "ts": time.time()
+            }
+            halli_next_turn(room_id, room)
+            await manager.broadcast_room_state(room_id)
+
+            if room["status"] == "playing" and halli_check_five(gs):
+                asyncio.create_task(schedule_halli_ai_bell_if_five(room_id, gs["bell_round"]))
+        else:
+            halli_next_turn(room_id, room)
+            await manager.broadcast_room_state(room_id)
+
+
+# -----------------------------------------
+# 고스톱 규칙 진행 헬퍼 함수
 # -----------------------------------------
 def advance_turn_or_ask_gostop(room_id: str, room: dict, uid: str):
     gs = room["game_state"]
@@ -380,6 +665,7 @@ def advance_turn_or_ask_gostop(room_id: str, room: dict, uid: str):
     else:
         gs["awaiting_gostop"] = False
         gs["turn_idx"] = (gs["turn_idx"] + 1) % len(gs["players"])
+
 
 def start_play_card(room_id: str, room: dict, uid: str, played_card: str):
     gs = room["game_state"]
@@ -423,6 +709,7 @@ def start_play_card(room_id: str, room: dict, uid: str, played_card: str):
         gs["last_action"]["msg"] = f"🔥 {p_month}월 4장 싹쓸이!"
         draw_from_deck_step(room_id, room, uid)
 
+
 def draw_from_deck_step(room_id: str, room: dict, uid: str):
     gs = room["game_state"]
     if not gs["deck"]:
@@ -463,6 +750,7 @@ def draw_from_deck_step(room_id: str, room: dict, uid: str):
         gs["last_action"]["pairs"].append([matched[0], drawn])
         advance_turn_or_ask_gostop(room_id, room, uid)
 
+
 def resolve_pending_choice(room_id: str, room: dict, uid: str, chosen_board_card: str):
     gs = room["game_state"]
     pending = gs["pending_choice"]
@@ -483,6 +771,7 @@ def resolve_pending_choice(room_id: str, room: dict, uid: str, chosen_board_card
         draw_from_deck_step(room_id, room, uid)
     else:
         advance_turn_or_ask_gostop(room_id, room, uid)
+
 
 def finish_and_settle_game(room_id: str, room: dict, winner: str = None):
     gs = room["game_state"]
@@ -526,7 +815,7 @@ def finish_and_settle_game(room_id: str, room: dict, winner: str = None):
         has_human_change = False
         for p_id, diff in money_changes.items():
             if not is_ai(p_id) and p_id in users:
-                users[p_id]["money"] += diff
+                users[p_id]["money"] = users[p_id].get("money", 100000) + diff
                 has_human_change = True
         if has_human_change:
             save_json("data/users.json", users, u_sha, f"Settle {mode}: winner {winner}")
@@ -535,11 +824,12 @@ def finish_and_settle_game(room_id: str, room: dict, winner: str = None):
         winner_label = f"{winner} 승리!"
 
     balances = {
-        p: ("∞" if is_ai(p) else (users[p]["money"] if p in users else 0))
+        p: ("∞" if is_ai(p) else (users[p].get("money", 100000) if p in users else 0))
         for p in players
     }
 
     room["last_result"] = {
+        "game_type": "gostop",
         "is_draw": (winner is None),
         "winner": winner,
         "winner_label": winner_label,
@@ -552,9 +842,7 @@ def finish_and_settle_game(room_id: str, room: dict, winner: str = None):
     room["rematch_votes"] = {p: ("yes" if is_ai(p) else "pending") for p in players}
     room["status"] = "finished"
 
-# -----------------------------------------
-# 중간 난이도 AI(컴퓨터) 자동 플레이 엔진
-# -----------------------------------------
+
 def choose_ai_hand_card(gs: dict, ai_uid: str) -> str:
     hand = gs["hands"][ai_uid]
     for c in hand:
@@ -573,7 +861,12 @@ def choose_ai_hand_card(gs: dict, ai_uid: str) -> str:
 
     return min(hand, key=card_priority)
 
+
 async def process_ai_turns_if_needed(room_id: str):
+    if room_id in ROOMS and ROOMS[room_id].get("game_type") == "halligalli":
+        await process_halli_ai_turns(room_id)
+        return
+
     while room_id in ROOMS:
         room = ROOMS[room_id]
         if room["status"] != "playing" or not room.get("game_state"):
@@ -630,6 +923,7 @@ async def process_ai_turns_if_needed(room_id: str):
         else:
             break
 
+
 # -----------------------------------------
 # 실시간 WebSocket 게임 통신 엔드포인트
 # -----------------------------------------
@@ -670,8 +964,9 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, uid: str):
                 needed = room["max_players"] - len(room["players"])
                 for i in range(1, needed + 1):
                     ai_name = f"{AI_PREFIX}{i}"
-                    if ai_name in room["players"]:
-                        ai_name = f"{AI_PREFIX}{i+1}"
+                    while ai_name in room["players"]:
+                        i += 1
+                        ai_name = f"{AI_PREFIX}{i}"
                     room["players"].append(ai_name)
                 init_new_game(room_id, room)
                 await manager.broadcast_room_state(room_id)
@@ -692,7 +987,39 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, uid: str):
                 await manager.broadcast_room_state(room_id)
                 asyncio.create_task(process_ai_turns_if_needed(room_id))
 
-            elif room["status"] == "playing" and room.get("game_state"):
+            # 할리갈리 실시간 액션 (카드 오픈 / 0.01초 선착순 종 치기)
+            elif room.get("game_type") == "halligalli" and room["status"] == "playing" and room.get("game_state"):
+                gs = room["game_state"]
+                players = gs["players"]
+                current_turn = players[gs["turn_idx"]]
+
+                if action == "halli_flip" and current_turn == uid:
+                    if gs["closed_piles"][uid]:
+                        card = gs["closed_piles"][uid].pop()
+                        gs["open_piles"][uid].append(card)
+                        gs["bell_round"] = gs.get("bell_round", 0) + 1
+                        gs["last_event"] = {
+                            "msg": f"🃏 {uid}님이 [{FRUIT_KR[card['fruit']]} {card['count']}개] 오픈!",
+                            "type": "flip",
+                            "actor": uid,
+                            "ts": time.time()
+                        }
+                        halli_next_turn(room_id, room)
+                        await manager.broadcast_room_state(room_id)
+
+                        if room["status"] == "playing":
+                            if halli_check_five(gs):
+                                asyncio.create_task(schedule_halli_ai_bell_if_five(room_id, gs["bell_round"]))
+                            asyncio.create_task(process_halli_ai_turns(room_id))
+
+                elif action == "halli_bell" and uid in players:
+                    await handle_halli_ring_bell(room_id, room, uid)
+                    await manager.broadcast_room_state(room_id)
+                    if room["status"] == "playing":
+                        asyncio.create_task(process_halli_ai_turns(room_id))
+
+            # 고스톱 실시간 액션
+            elif room.get("game_type", "gostop") == "gostop" and room["status"] == "playing" and room.get("game_state"):
                 gs = room["game_state"]
                 players = gs["players"]
                 current_turn = players[gs["turn_idx"]]
