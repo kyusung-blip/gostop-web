@@ -40,6 +40,7 @@
     background: #0A1A10;
     color: #fff;
     font-size: 15px;
+    user-select: text;
   }
   button {
     padding: 11px 16px;
@@ -55,7 +56,7 @@
   .btn-primary { background: #FFD54F; color: #111; width: 100%; font-size: 15px; }
   .btn-secondary { background: #2E7D32; color: #fff; }
   .btn-danger { background: #C62828; color: #fff; }
-  .btn-sm { padding: 6px 10px; font-size: 12px; }
+  .btn-sm { padding: 6px 9px; font-size: 12px; }
 
   .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
   .tab-btn {
@@ -238,7 +239,7 @@
   .anim-left { animation: flyLeft 0.8s cubic-bezier(0.25, 1, 0.5, 1) forwards; }
   .anim-right { animation: flyRight 0.8s cubic-bezier(0.25, 1, 0.5, 1) forwards; }
 
-  /* 롤 연속킬 스타일 고(GO) 아나운서 중앙 배너 */
+  /* 롤 연속킬 아나운서 스타일 고(GO) 중앙 배너 */
   #go-announcer-overlay {
     display: none;
     position: fixed;
@@ -399,6 +400,113 @@
   .jokbo-pt {
     color: #FFD54F;
     font-weight: bold;
+  }
+
+  /* =========================================
+     게임 화면을 방해하지 않는 반투명 플로팅 채팅창
+     ========================================= */
+  .chat-badge {
+    position: absolute;
+    top: -6px;
+    right: -6px;
+    background: #FF1744;
+    color: #FFFFFF;
+    font-size: 10px;
+    font-weight: 900;
+    padding: 1px 5px;
+    border-radius: 10px;
+    border: 1.5px solid #FFFFFF;
+    display: none;
+  }
+  .chat-floating {
+    display: none;
+    position: fixed;
+    top: 52px;
+    left: 12px;
+    width: 315px;
+    max-width: calc(100vw - 24px);
+    background: rgba(10, 28, 18, 0.90);
+    backdrop-filter: blur(6px);
+    border: 2px solid #4CAF50;
+    border-radius: 12px;
+    padding: 10px;
+    z-index: 155;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.78);
+    font-size: 12.5px;
+  }
+  .chat-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.18);
+    padding-bottom: 6px;
+    margin-bottom: 6px;
+    font-weight: bold;
+    color: #A5D6A7;
+  }
+  .chat-log {
+    height: 150px;
+    overflow-y: auto;
+    padding: 4px 2px;
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    user-select: text;
+  }
+  .chat-msg {
+    padding: 5px 8px;
+    border-radius: 8px;
+    max-width: 86%;
+    word-break: break-word;
+    line-height: 1.35;
+  }
+  .chat-msg.mine {
+    align-self: flex-end;
+    background: rgba(255, 213, 79, 0.22);
+    border: 1px solid rgba(255, 213, 79, 0.55);
+    color: #FFF9C4;
+  }
+  .chat-msg.other {
+    align-self: flex-start;
+    background: rgba(255, 255, 255, 0.10);
+    border: 1px solid rgba(255, 255, 255, 0.18);
+    color: #FFFFFF;
+  }
+  .chat-sender {
+    font-size: 10px;
+    font-weight: bold;
+    color: #81C784;
+    margin-bottom: 1px;
+  }
+  .quick-chats {
+    display: flex;
+    gap: 4px;
+    overflow-x: auto;
+    padding: 5px 0;
+  }
+  .qchat-chip {
+    background: rgba(255, 255, 255, 0.12);
+    color: #E8F5E9;
+    border: 1px solid rgba(255, 255, 255, 0.25);
+    border-radius: 12px;
+    padding: 3px 8px;
+    font-size: 11px;
+    white-space: nowrap;
+    cursor: pointer;
+  }
+  .qchat-chip:active {
+    background: #FFD54F;
+    color: #000;
+  }
+  .chat-input-row {
+    display: flex;
+    gap: 5px;
+    margin-top: 4px;
+  }
+  .chat-input-row input {
+    margin: 0;
+    padding: 7px 9px;
+    font-size: 13px;
   }
 
   /* =========================================
@@ -676,6 +784,10 @@
     <div class="room-topbar">
       <div style="font-size:14px; font-weight:bold; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" id="room-header-title">🎮 게임방</div>
       <div style="display:flex; gap:5px; flex-shrink:0;">
+        <button id="btn-chat-toggle" class="btn-secondary btn-sm" style="position:relative; background:#00695C;" onclick="toggleChatPopup()">
+          💬 채팅
+          <span id="chat-unread-badge" class="chat-badge">0</span>
+        </button>
         <button id="btn-sound-toggle" class="btn-secondary btn-sm" style="background:#37474F;" onclick="toggleSound()">🔊 소리</button>
         <button id="btn-jokbo-toggle" class="btn-secondary btn-sm" style="background:#1565C0;" onclick="toggleJokboPopup()">📜 족보</button>
         <button class="btn-danger btn-sm" onclick="leaveRoom()">🚪 나가기</button>
@@ -684,6 +796,28 @@
 
     <!-- 롤 연속킬 아나운서 스타일 GO 중앙 오버레이 -->
     <div id="go-announcer-overlay"></div>
+
+    <!-- 게임 화면을 방해하지 않는 반투명 플로팅 채팅창 -->
+    <div id="chat-popup" class="chat-floating">
+      <div class="chat-header">
+        <span>💬 실시간 대화창</span>
+        <button class="btn-danger btn-sm" style="padding:2px 8px;" onclick="toggleChatPopup()">✕</button>
+      </div>
+      <div id="chat-log" class="chat-log">
+        <div style="color:#888; font-size:11px; text-align:center;">대화가 아직 없습니다. 인사를 건네보세요!</div>
+      </div>
+      <div class="quick-chats">
+        <span class="qchat-chip" onclick="sendQuickChat('😂 ㅋㅋㅋ')">😂 ㅋㅋㅋ</span>
+        <span class="qchat-chip" onclick="sendQuickChat('🔥 가즈아!')">🔥 가즈아!</span>
+        <span class="qchat-chip" onclick="sendQuickChat('😱 헉!')">😱 헉!</span>
+        <span class="qchat-chip" onclick="sendQuickChat('👏 나이스!')">👏 나이스!</span>
+        <span class="qchat-chip" onclick="sendQuickChat('😭 아깝다!')">😭 아깝다!</span>
+      </div>
+      <div class="chat-input-row">
+        <input type="text" id="chat-input" placeholder="메시지 입력..." maxlength="120" onkeydown="if(event.key==='Enter') sendChatMessage()">
+        <button class="btn-primary btn-sm" style="width:auto;" onclick="sendChatMessage()">전송</button>
+      </div>
+    </div>
 
     <!-- 게임 화면을 가리지 않는 반투명 미니 족보 팝업 -->
     <div id="jokbo-popup" class="jokbo-floating">
@@ -771,10 +905,8 @@
       <div id="halli-banner"></div>
 
       <div class="halli-arena">
-        <!-- 12시 방향 (상단 상대) -->
         <div class="halli-row-top" id="halli-seat-top"></div>
 
-        <!-- 9시(좌측 상대) - 중앙 종 - 3시(우측 상대) -->
         <div class="halli-row-mid">
           <div id="halli-seat-left" style="min-width:110px;"></div>
 
@@ -786,7 +918,6 @@
           <div id="halli-seat-right" style="min-width:110px;"></div>
         </div>
 
-        <!-- 6시 방향 (내 자리) -->
         <div class="halli-row-bot" id="halli-seat-bottom"></div>
       </div>
 
@@ -847,6 +978,11 @@
   let prevHalliEventTs = 0;
   let prevGoCounts = {};
   let goBannerTimer = null;
+
+  // 채팅 상태 추적 변수
+  let isChatOpen = false;
+  let unreadChatCount = 0;
+  let lastSeenChatId = null;
 
   function initAudio() {
     if (!audioCtx) {
@@ -935,25 +1071,25 @@
     initAudio();
 
     switch (kind) {
-      case "invite": // 1. 초대가 왔을 때 ("딩-동!")
+      case "invite":
         playTone(659.25, "sine", 0.22, 0.00, 0.25);
         playTone(523.25, "sine", 0.38, 0.18, 0.25);
         break;
 
-      case "join": // 2. 방에 접속했을 때
+      case "join":
         playTone(440.00, "triangle", 0.14, 0.00, 0.20);
         playTone(554.37, "triangle", 0.14, 0.09, 0.20);
         playTone(659.25, "triangle", 0.24, 0.18, 0.22);
         break;
 
-      case "start": // 3-1. 게임 시작할 때
+      case "start":
         playTone(523.25, "triangle", 0.13, 0.00, 0.24);
         playTone(659.25, "triangle", 0.13, 0.10, 0.24);
         playTone(783.99, "triangle", 0.13, 0.20, 0.24);
         playTone(1046.50, "triangle", 0.32, 0.30, 0.28);
         break;
 
-      case "end_win": // 3-2. 게임 끝났을 때 (승리 팡파레)
+      case "end_win":
         playTone(523.25, "triangle", 0.15, 0.00, 0.25);
         playTone(659.25, "triangle", 0.15, 0.12, 0.25);
         playTone(783.99, "triangle", 0.15, 0.24, 0.25);
@@ -961,35 +1097,39 @@
         playTone(1318.51, "sine", 0.45, 0.36, 0.18);
         break;
 
-      case "end_draw": // 3-3. 게임 끝났을 때 (무승부)
+      case "end_draw":
         playTone(440.00, "sine", 0.20, 0.00, 0.20);
         playTone(392.00, "sine", 0.35, 0.18, 0.20);
         break;
 
-      case "match": // 4. 고스톱 패를 맞췄을 때 ("착!")
+      case "match":
         playNoiseSnap(0.065, 0.38, 1600);
         playTone(220, "sine", 0.07, 0.00, 0.30, 90);
         playTone(880, "sine", 0.16, 0.05, 0.18);
         break;
 
-      case "bell": // 5-1. 할리갈리 종 눌렀을 때 ("땡~!")
+      case "bell":
         playTone(1567.98, "sine", 0.75, 0.00, 0.32);
         playTone(3135.96, "sine", 0.45, 0.00, 0.14);
         playTone(4698.63, "sine", 0.25, 0.00, 0.08);
         break;
 
-      case "bell_fail": // 5-2. 할리갈리 잘못 종 눌렀을 때 ("띡!")
+      case "bell_fail":
         playTone(190, "sawtooth", 0.18, 0.00, 0.22, 130);
         break;
 
-      case "flip": // 6. 할리갈리 패를 뒤집었을 때 ("탁!")
+      case "flip":
         playNoiseSnap(0.045, 0.26, 2600);
         playTone(340, "triangle", 0.05, 0.00, 0.16, 520);
+        break;
+
+      case "chat":
+        playTone(880.00, "sine", 0.09, 0.00, 0.14);
+        playTone(1174.66, "sine", 0.14, 0.07, 0.14);
         break;
     }
   }
 
-  // 롤 연속킬 아나운서 멘트 & 웅장한 효과음 + 중앙 배너 표시
   function getGoAnnouncementInfo(goNum) {
     if (goNum === 1) return { emblem: "🔥", title: "1고!", subtitle: "승부의 시작!", voice: "1고!" };
     if (goNum === 2) return { emblem: "🔥🔥", title: "2고!", subtitle: "기세를 올립니다!", voice: "2고!" };
@@ -1004,7 +1144,6 @@
   function triggerGoAnnouncement(actorUid, goNum) {
     const info = getGoAnnouncementInfo(goNum);
 
-    // 1. 방 참여자 모두에게 보이는 중앙 배너 표시
     const overlay = document.getElementById("go-announcer-overlay");
     if (overlay) {
       overlay.innerHTML = `
@@ -1025,29 +1164,112 @@
     if (!soundEnabled) return;
     initAudio();
 
-    // 2. 롤 아나운서 느낌의 웅장한 저음 임팩트 + 금속 팡파레 사운드
-    playTone(110, "sawtooth", 0.35, 0.00, 0.25, 55); // 묵직한 베이스 붐
+    playTone(110, "sawtooth", 0.35, 0.00, 0.25, 55);
     if (goNum >= 3) {
-      playTone(293.66, "triangle", 0.18, 0.04, 0.22); // D4
-      playTone(440.00, "triangle", 0.22, 0.12, 0.24); // A4
-      playTone(587.33, "triangle", 0.38, 0.20, 0.26); // D5
+      playTone(293.66, "triangle", 0.18, 0.04, 0.22);
+      playTone(440.00, "triangle", 0.22, 0.12, 0.24);
+      playTone(587.33, "triangle", 0.38, 0.20, 0.26);
     } else {
-      playTone(392.00, "triangle", 0.18, 0.04, 0.22); // G4
-      playTone(523.25, "triangle", 0.28, 0.14, 0.24); // C5
+      playTone(392.00, "triangle", 0.18, 0.04, 0.22);
+      playTone(523.25, "triangle", 0.28, 0.14, 0.24);
     }
 
-    // 3. 한국어 TTS 아나운서 음성 출력 (약간 낮고 힘있는 톤)
     if ("speechSynthesis" in window) {
       try {
         window.speechSynthesis.cancel();
         const utter = new SpeechSynthesisUtterance(info.voice);
         utter.lang = "ko-KR";
-        utter.rate = 0.96;   // 또박또박 무게감 있는 속도
-        utter.pitch = 0.85;  // 롤 아나운서처럼 낮고 웅장한 톤
+        utter.rate = 0.96;
+        utter.pitch = 0.85;
         utter.volume = 1.0;
         window.speechSynthesis.speak(utter);
       } catch (e) {}
     }
+  }
+
+  // =========================================
+  // 실시간 플로팅 채팅창 제어 로직
+  // =========================================
+  function toggleChatPopup() {
+    const pop = document.getElementById("chat-popup");
+    isChatOpen = (pop.style.display !== "block");
+    pop.style.display = isChatOpen ? "block" : "none";
+
+    if (isChatOpen) {
+      unreadChatCount = 0;
+      updateChatUnreadBadge();
+      const logDiv = document.getElementById("chat-log");
+      logDiv.scrollTop = logDiv.scrollHeight;
+    }
+  }
+
+  function updateChatUnreadBadge() {
+    const badge = document.getElementById("chat-unread-badge");
+    if (!badge) return;
+    if (unreadChatCount > 0 && !isChatOpen) {
+      badge.innerText = unreadChatCount > 9 ? "9+" : String(unreadChatCount);
+      badge.style.display = "inline-block";
+    } else {
+      badge.style.display = "none";
+    }
+  }
+
+  function escapeHtml(str) {
+    return str
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;");
+  }
+
+  function renderRoomChat(messages) {
+    const list = messages || [];
+    const logDiv = document.getElementById("chat-log");
+
+    if (list.length > 0) {
+      const latest = list[list.length - 1];
+      if (latest.id !== lastSeenChatId) {
+        if (lastSeenChatId !== null && latest.sender !== currentUser) {
+          playSfx("chat");
+          if (!isChatOpen) {
+            unreadChatCount += 1;
+            updateChatUnreadBadge();
+          }
+        }
+        lastSeenChatId = latest.id;
+      }
+    }
+
+    if (list.length === 0) {
+      logDiv.innerHTML = `<div style="color:#888; font-size:11px; text-align:center;">대화가 아직 없습니다. 인사를 건네보세요!</div>`;
+      return;
+    }
+
+    logDiv.innerHTML = list.map(m => {
+      const isMine = (m.sender === currentUser);
+      return `
+        <div class="chat-msg ${isMine ? 'mine' : 'other'}">
+          ${isMine ? '' : `<div class="chat-sender">👤 ${escapeHtml(m.sender)}</div>`}
+          <div>${escapeHtml(m.text)}</div>
+        </div>`;
+    }).join("");
+
+    if (isChatOpen) {
+      logDiv.scrollTop = logDiv.scrollHeight;
+    }
+  }
+
+  function sendChatMessage() {
+    const inp = document.getElementById("chat-input");
+    const txt = inp.value.trim();
+    if (!txt || !ws || ws.readyState !== WebSocket.OPEN) return;
+    ws.send(JSON.stringify({ action: "chat", text: txt }));
+    inp.value = "";
+  }
+
+  function sendQuickChat(txt) {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    ws.send(JSON.stringify({ action: "chat", text: txt }));
   }
 
   // =========================================
@@ -1160,6 +1382,7 @@
     showScreen("screen-hub");
     document.getElementById("result-modal").style.display = "none";
     document.getElementById("jokbo-popup").style.display = "none";
+    document.getElementById("chat-popup").style.display = "none";
     document.getElementById("go-announcer-overlay").style.display = "none";
     document.getElementById("hub-uid").innerText = currentUser;
     refreshLobbyData();
@@ -1179,6 +1402,7 @@
     showScreen("screen-lobby");
     document.getElementById("result-modal").style.display = "none";
     document.getElementById("jokbo-popup").style.display = "none";
+    document.getElementById("chat-popup").style.display = "none";
     document.getElementById("go-announcer-overlay").style.display = "none";
     document.getElementById("friend-add-msg").innerText = "";
 
@@ -1220,7 +1444,7 @@
         const inv = data.invite;
         if (prevInviteRoomId !== inv.room_id) {
           prevInviteRoomId = inv.room_id;
-          playSfx("invite"); // 1. 초대가 왔을 때 사운드
+          playSfx("invite");
         }
         const pointTxt = inv.game_type === "halligalli" ? "실수 -1점" : `점당 ${inv.point.toLocaleString()}원`;
         inviteHtml = `
@@ -1362,6 +1586,12 @@
     currentRoom = roomId;
     prevRoomStatus = null;
     prevGoCounts = {};
+    isChatOpen = false;
+    unreadChatCount = 0;
+    lastSeenChatId = null;
+    updateChatUnreadBadge();
+    document.getElementById("chat-popup").style.display = "none";
+
     if (lobbyTimer) clearInterval(lobbyTimer);
     showScreen("screen-room");
 
@@ -1369,7 +1599,7 @@
     ws = new WebSocket(`${proto}//${window.location.host}/ws/${roomId}/${encodeURIComponent(currentUser)}`);
 
     ws.onopen = () => {
-      playSfx("join"); // 2. 방에 접속했을 때 사운드
+      playSfx("join");
     };
 
     ws.onmessage = (event) => {
@@ -1396,7 +1626,9 @@
 
   function cleanupRoomAndReturnLobby() {
     currentRoom = null;
+    isChatOpen = false;
     document.getElementById("jokbo-popup").style.display = "none";
+    document.getElementById("chat-popup").style.display = "none";
     document.getElementById("go-announcer-overlay").style.display = "none";
     if (ws) { try { ws.close(); } catch(e) {} ws = null; }
     enterLobby();
@@ -1423,7 +1655,9 @@
     document.getElementById("btn-jokbo-toggle").style.display = isHalli ? "none" : "inline-block";
     if (isHalli) document.getElementById("jokbo-popup").style.display = "none";
 
-    // 3. 게임 시작 / 종료 사운드 감지
+    // 실시간 채팅창 업데이트
+    renderRoomChat(state.chat_messages);
+
     if (prevRoomStatus !== state.status) {
       if (state.status === "playing") {
         prevGoCounts = {};
@@ -1678,8 +1912,8 @@
       document.getElementById("halli-event-log").innerText = hg.lastEvent.msg;
       if (hg.lastEvent.ts && hg.lastEvent.ts !== prevHalliEventTs) {
         prevHalliEventTs = hg.lastEvent.ts;
-        if (hg.lastEvent.type === "flip") playSfx("flip");           // 6. 패 뒤집을 때 사운드
-        else if (hg.lastEvent.type === "bell_ok") playSfx("bell");   // 5. 종 치기 성공 사운드
+        if (hg.lastEvent.type === "flip") playSfx("flip");
+        else if (hg.lastEvent.type === "bell_ok") playSfx("bell");
         else if (hg.lastEvent.type === "bell_fail") playSfx("bell_fail");
       }
     }
@@ -1742,7 +1976,6 @@
   function renderGameTable(mode, g) {
     playLock = false;
 
-    // 1고 ~ 8고 이상 증가 감지 시 방 참여자 전원에게 중앙 배너 & 롤 아나운서 사운드 출력
     if (g.goCount) {
       for (const [pUid, cnt] of Object.entries(g.goCount)) {
         const oldCnt = prevGoCounts[pUid] ?? 0;
@@ -1791,7 +2024,7 @@
     const act = g.lastAction;
     if (act && act.ts && act.ts !== lastRenderedActionTs && act.pairs && act.pairs.length > 0) {
       lastRenderedActionTs = act.ts;
-      playSfx("match"); // 4. 고스톱 패를 맞췄을 때 사운드
+      playSfx("match");
       let animClass = "anim-me";
       if (act.actor !== g.uid) {
         if (g.opponents.length === 1) animClass = "anim-top";
@@ -1811,7 +2044,6 @@
     document.getElementById("zone-my-captured").innerHTML =
       buildCapturedHtml(g, g.uid, `🙋‍♂️ 나 (${g.uid})`, g.isMyTurn, false, 0);
 
-    // 구역 4: 내 손패 (바닥 패와 같은 월 또는 보너스 패를 맨 앞으로 정렬 + 추천 표시)
     const handGrid = document.getElementById("my-hand-grid");
     const canPlay = g.isMyTurn && !g.pending;
     const boardMonths = new Set(g.board.map(b => b.split("_")[0]));
