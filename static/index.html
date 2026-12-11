@@ -237,12 +237,17 @@
   .anim-left { animation: flyLeft 0.8s cubic-bezier(0.25, 1, 0.5, 1) forwards; }
   .anim-right { animation: flyRight 0.8s cubic-bezier(0.25, 1, 0.5, 1) forwards; }
 
+  /* 내 손패 그리드 및 바닥 패 일치 추천 효과 */
   #my-hand-grid {
     display: grid;
     grid-template-columns: repeat(5, 1fr);
     gap: 6px;
     max-width: 420px;
-    margin: 6px auto 0 auto;
+    margin: 10px auto 0 auto;
+  }
+  .hand-wrap {
+    position: relative;
+    width: 100%;
   }
   .hand-card {
     width: 100%;
@@ -251,13 +256,92 @@
     transition: transform 0.12s ease;
     cursor: pointer;
     box-shadow: 0 3px 6px rgba(0,0,0,0.5);
+    display: block;
   }
   .hand-card.playable { border: 2px solid #FFD54F; }
   .hand-card.playable:active, .hand-card.playable:hover {
     transform: translateY(-7px) scale(1.05);
     border-color: #FF5252;
   }
+  .hand-card.matched-rec {
+    border: 2.5px solid #00E676;
+    box-shadow: 0 0 12px rgba(0, 230, 118, 0.85);
+    transform: translateY(-4px);
+  }
   .hand-card.disabled { border: 1px solid #444; opacity: 0.72; cursor: default; }
+  .rec-badge {
+    position: absolute;
+    top: -8px;
+    left: 50%;
+    transform: translateX(-50%);
+    background: #00C853;
+    color: #000;
+    font-size: 10px;
+    font-weight: 900;
+    padding: 1px 5px;
+    border-radius: 4px;
+    border: 1px solid #FFF;
+    white-space: nowrap;
+    z-index: 5;
+    pointer-events: none;
+  }
+
+  /* 게임 화면을 가리지 않는 반투명 플로팅 족보 팝업 */
+  .jokbo-floating {
+    display: none;
+    position: fixed;
+    top: 52px;
+    right: 12px;
+    width: 310px;
+    max-width: calc(100vw - 24px);
+    max-height: 62vh;
+    overflow-y: auto;
+    background: rgba(12, 34, 20, 0.93);
+    backdrop-filter: blur(6px);
+    border: 2px solid #FFD54F;
+    border-radius: 12px;
+    padding: 12px 14px;
+    z-index: 150;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.75);
+    font-size: 12px;
+    line-height: 1.5;
+  }
+  .jokbo-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    border-bottom: 1px solid rgba(255, 213, 79, 0.35);
+    padding-bottom: 6px;
+    margin-bottom: 8px;
+    font-size: 14px;
+    font-weight: bold;
+    color: #FFD54F;
+  }
+  .jokbo-sec {
+    margin-bottom: 8px;
+    padding-bottom: 6px;
+    border-bottom: 1px dashed rgba(255, 255, 255, 0.15);
+  }
+  .jokbo-sec:last-child {
+    border-bottom: none;
+    margin-bottom: 0;
+    padding-bottom: 0;
+  }
+  .jokbo-title {
+    font-weight: bold;
+    color: #81C784;
+    margin-bottom: 3px;
+    font-size: 12.5px;
+  }
+  .jokbo-row {
+    display: flex;
+    justify-content: space-between;
+    color: #F1F8E9;
+  }
+  .jokbo-pt {
+    color: #FFD54F;
+    font-weight: bold;
+  }
 
   /* =========================================
      할리갈리 시계 방향 원형 테이블 스타일
@@ -367,7 +451,7 @@
     color: #FFF9C4;
   }
 
-  /* 모달 공통 */
+  /* 중앙 팝업 모달 공통 */
   .modal-backdrop {
     display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
     background: rgba(0, 0, 0, 0.82); z-index: 200;
@@ -505,7 +589,10 @@
     </div>
 
     <div class="panel">
-      <h3>🚪 방 참여하기 (실시간 개설된 방 목록)</h3>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <h3 style="margin:0;">🚪 방 참여하기 (개설된 방 목록)</h3>
+        <button class="btn-secondary btn-sm" onclick="refreshLobbyData()">🔄 새로고침</button>
+      </div>
       <div style="display:flex; gap:8px; margin-bottom:12px;">
         <input type="text" id="join-room-code" placeholder="방 코드 6자리 직접 입력" style="margin:0; text-transform:uppercase;">
         <button class="btn-secondary" style="white-space:nowrap;" onclick="joinRoomByInput()">코드 입장</button>
@@ -530,7 +617,54 @@
   <div id="screen-room" class="screen">
     <div class="room-topbar">
       <div style="font-size:15px; font-weight:bold;" id="room-header-title">🎮 게임방</div>
-      <button class="btn-danger btn-sm" onclick="leaveRoom()">🚪 나가기</button>
+      <div style="display:flex; gap:6px;">
+        <button id="btn-jokbo-toggle" class="btn-secondary btn-sm" style="background:#1565C0;" onclick="toggleJokboPopup()">📜 족보</button>
+        <button class="btn-danger btn-sm" onclick="leaveRoom()">🚪 나가기</button>
+      </div>
+    </div>
+
+    <!-- 게임 화면을 가리지 않는 반투명 미니 족보 팝업 -->
+    <div id="jokbo-popup" class="jokbo-floating">
+      <div class="jokbo-header">
+        <span>📜 고스톱 & 맞고 점수 족보</span>
+        <button class="btn-danger btn-sm" style="padding:2px 8px;" onclick="toggleJokboPopup()">✕</button>
+      </div>
+
+      <div class="jokbo-sec">
+        <div class="jokbo-title">🌟 광 (光) 점수</div>
+        <div class="jokbo-row"><span>비광 포함 3광</span><span class="jokbo-pt">2점</span></div>
+        <div class="jokbo-row"><span>비광 제외 3광</span><span class="jokbo-pt">3점</span></div>
+        <div class="jokbo-row"><span>4광</span><span class="jokbo-pt">4점</span></div>
+        <div class="jokbo-row"><span>5광 (오광)</span><span class="jokbo-pt">15점</span></div>
+      </div>
+
+      <div class="jokbo-sec">
+        <div class="jokbo-title">🎀 띠 점수 (기본 5장부터 1점, 추가당 +1점)</div>
+        <div class="jokbo-row"><span>홍단 (1·2·3월 빨간 글씨띠 3장)</span><span class="jokbo-pt">+3점</span></div>
+        <div class="jokbo-row"><span>청단 (6·9·10월 파란 띠 3장)</span><span class="jokbo-pt">+3점</span></div>
+        <div class="jokbo-row"><span>초단 (4·5·7월 빨간 띠 3장)</span><span class="jokbo-pt">+3점</span></div>
+        <div class="jokbo-row" style="font-size:11px; color:#B0BEC5;">※ 12월 비띠는 초단에 포함되지 않음</div>
+      </div>
+
+      <div class="jokbo-sec">
+        <div class="jokbo-title">🦅 열끗 점수 (기본 5장부터 1점, 추가당 +1점)</div>
+        <div class="jokbo-row"><span>고도리 (2월·4월·8월 새 3마리)</span><span class="jokbo-pt">+5점</span></div>
+        <div class="jokbo-row"><span>멍따 (열끗 7장 이상 획득)</span><span class="jokbo-pt">최종 ×2배</span></div>
+      </div>
+
+      <div class="jokbo-sec">
+        <div class="jokbo-title">🍂 피 점수 (쌍피·보너스2는 2장, 보너스3은 3장)</div>
+        <div class="jokbo-row"><span>피 10장</span><span class="jokbo-pt">1점</span></div>
+        <div class="jokbo-row"><span>10장 초과 시 1장당</span><span class="jokbo-pt">+1점</span></div>
+      </div>
+
+      <div class="jokbo-sec">
+        <div class="jokbo-title">🔥 고(GO) & 박 배수 규칙</div>
+        <div class="jokbo-row"><span>1고 / 2고</span><span class="jokbo-pt">+1점 / +2점</span></div>
+        <div class="jokbo-row"><span>3고 / 4고 / 5고</span><span class="jokbo-pt">×2배 / ×4배 / ×8배</span></div>
+        <div class="jokbo-row"><span>광박 (승자 3광↑ & 패자 0광)</span><span class="jokbo-pt">×2배</span></div>
+        <div class="jokbo-row"><span>피박 (승자 10피↑ & 패자 5피↓)</span><span class="jokbo-pt">×2배</span></div>
+      </div>
     </div>
 
     <!-- 4-A. 대기실 뷰 -->
@@ -566,7 +700,7 @@
 
       <div id="zone-my-captured"></div>
 
-      <div style="font-size:13px; font-weight:bold; color:#E8F5E9; margin-top:4px;">🃏 내 손패 (터치해서 내기)</div>
+      <div style="font-size:13px; font-weight:bold; color:#E8F5E9; margin-top:4px;">🃏 내 손패 (바닥 일치 패 앞쪽 추천 정렬 · 터치해서 내기)</div>
       <div id="my-hand-grid"></div>
     </div>
 
@@ -735,12 +869,18 @@
     el.classList.add("selected");
   }
 
+  function toggleJokboPopup() {
+    const pop = document.getElementById("jokbo-popup");
+    pop.style.display = (pop.style.display === "block") ? "none" : "block";
+  }
+
   // =========================================
   // 게임 선택 허브 화면
   // =========================================
   function enterHub() {
     showScreen("screen-hub");
     document.getElementById("result-modal").style.display = "none";
+    document.getElementById("jokbo-popup").style.display = "none";
     document.getElementById("hub-uid").innerText = currentUser;
     refreshLobbyData();
     if (lobbyTimer) clearInterval(lobbyTimer);
@@ -758,6 +898,7 @@
   function enterLobby() {
     showScreen("screen-lobby");
     document.getElementById("result-modal").style.display = "none";
+    document.getElementById("jokbo-popup").style.display = "none";
     document.getElementById("friend-add-msg").innerText = "";
 
     if (selectedPortalGame === "halligalli") {
@@ -782,11 +923,9 @@
       if (!res.ok) { doLogout(); return; }
       const data = await res.json();
 
-      // 허브 상단 정보 갱신
       document.getElementById("hub-money").innerText = data.money.toLocaleString();
       document.getElementById("hub-halli-wins").innerText = (data.halli_wins ?? 0).toLocaleString();
 
-      // 로비 상단 정보 갱신
       if (selectedPortalGame === "halligalli") {
         document.getElementById("lobby-stat-line").innerHTML =
           `🙋‍♂️ <b>${currentUser}</b>님 · 🏆 할리갈리 누적 승수: <b>${(data.halli_wins ?? 0).toLocaleString()}승</b>`;
@@ -795,7 +934,6 @@
           `🙋‍♂️ <b>${currentUser}</b>님 · 💰 보유 머니: <b>${data.money.toLocaleString()}원</b>`;
       }
 
-      // 초대 알림 (허브와 로비 양쪽에 모두 표시)
       let inviteHtml = "";
       if (data.invite) {
         const inv = data.invite;
@@ -814,7 +952,6 @@
       document.getElementById("hub-invite-area").innerHTML = inviteHtml;
       document.getElementById("invite-area").innerHTML = inviteHtml;
 
-      // 현재 선택한 게임 타입에 맞는 개설된 방 목록 필터링 표시
       const roomsDiv = document.getElementById("lobby-rooms-list");
       const filteredRooms = (data.rooms || []).filter(r => (r.game_type || "gostop") === selectedPortalGame);
       if (filteredRooms.length === 0) {
@@ -845,7 +982,6 @@
         }).join("");
       }
 
-      // 친구 목록
       const fDiv = document.getElementById("lobby-friends");
       if (data.friends.length === 0) {
         fDiv.innerHTML = "<div style='color:#aaa; font-size:13px;'>등록된 친구가 없습니다. 위 입력창에서 친구 아이디를 추가해 보세요!</div>";
@@ -967,6 +1103,7 @@
 
   function cleanupRoomAndReturnLobby() {
     currentRoom = null;
+    document.getElementById("jokbo-popup").style.display = "none";
     if (ws) { try { ws.close(); } catch(e) {} ws = null; }
     enterLobby();
   }
@@ -988,6 +1125,10 @@
     document.getElementById("room-header-title").innerText = isHalli
       ? `🔔 [${state.mode}] 방: ${state.room_id}`
       : `🎴 [${state.mode}] 방: ${state.room_id} (점당 ${state.point.toLocaleString()}원)`;
+
+    // 할리갈리 방에서는 족보 버튼 및 팝업 숨김
+    document.getElementById("btn-jokbo-toggle").style.display = isHalli ? "none" : "inline-block";
+    if (isHalli) document.getElementById("jokbo-popup").style.display = "none";
 
     if (state.status === "waiting") {
       document.getElementById("waiting-view").style.display = "block";
@@ -1211,8 +1352,7 @@
       flipBtn.innerText = `🃏 ${hg.currentTurn}님 차례 대기중 (내 남은 패 ${myClosed}장)`;
     }
 
-    // 나를 6시(bottom)에 두고 시계 방향으로 배치
-    const cw = hg.clockwisePlayers; // [나, 다음사람, 그다음사람, ...]
+    const cw = hg.clockwisePlayers;
     let topP = null, leftP = null, rightP = null;
     if (cw.length === 2) {
       topP = cw[1];
@@ -1349,13 +1489,32 @@
     document.getElementById("zone-my-captured").innerHTML =
       buildCapturedHtml(g, g.uid, `🙋‍♂️ 나 (${g.uid})`, g.isMyTurn, false, 0);
 
+    // 구역 4: 내 손패 (바닥 패와 같은 월 또는 보너스 패를 맨 앞으로 정렬 + 추천 표시)
     const handGrid = document.getElementById("my-hand-grid");
     const canPlay = g.isMyTurn && !g.pending;
-    handGrid.innerHTML = g.myHand.map(c => `
-      <img class="hand-card ${canPlay ? 'playable' : 'disabled'}"
-           src="${cardImgUrl(c)}"
-           onclick="onHandCardTap(this, '${c}', ${canPlay})">
-    `).join("");
+    const boardMonths = new Set(g.board.map(b => b.split("_")[0]));
+
+    const sortedHand = [...g.myHand].sort((a, b) => {
+      const aMatch = a.startsWith("bonus") || boardMonths.has(a.split("_")[0]);
+      const bMatch = b.startsWith("bonus") || boardMonths.has(b.split("_")[0]);
+      if (aMatch !== bMatch) return aMatch ? -1 : 1;
+      const aMonth = a.startsWith("bonus") ? 99 : parseInt(a.split("_")[0], 10);
+      const bMonth = b.startsWith("bonus") ? 99 : parseInt(b.split("_")[0], 10);
+      return aMonth - bMonth;
+    });
+
+    handGrid.innerHTML = sortedHand.map(c => {
+      const isMatch = c.startsWith("bonus") || boardMonths.has(c.split("_")[0]);
+      const stateCls = canPlay ? (isMatch ? "playable matched-rec" : "playable") : "disabled";
+      const badgeHtml = (canPlay && isMatch) ? `<span class="rec-badge">✨ 먹기</span>` : "";
+      return `
+        <div class="hand-wrap">
+          ${badgeHtml}
+          <img class="hand-card ${stateCls}"
+               src="${cardImgUrl(c)}"
+               onclick="onHandCardTap(this, '${c}', ${canPlay})">
+        </div>`;
+    }).join("");
 
     const modal = document.getElementById("choice-modal");
     if (g.pending) {
