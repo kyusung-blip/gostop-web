@@ -208,6 +208,9 @@ def init_new_game(room_id: str, room: dict):
 
 def build_player_payload(room_id: str, room: dict, uid: str) -> dict:
     game_type = room.get("game_type", "gostop")
+    spectators = room.get("spectators", [])
+    is_spectator = (uid not in room["players"])
+
     base = {
         "room_id": room_id,
         "game_type": game_type,
@@ -215,6 +218,8 @@ def build_player_payload(room_id: str, room: dict, uid: str) -> dict:
         "mode": room["mode"],
         "max_players": room["max_players"],
         "players": room["players"],
+        "spectators": spectators,
+        "is_spectator": is_spectator,
         "point": room["point"],
         "status": room["status"],
         "last_result": room.get("last_result"),
@@ -227,10 +232,11 @@ def build_player_payload(room_id: str, room: dict, uid: str) -> dict:
     gs = room["game_state"]
     players = gs["players"]
     current_turn = players[gs["turn_idx"]]
-    is_my_turn = (current_turn == uid) and (room["status"] == "playing")
+    is_my_turn = (not is_spectator) and (current_turn == uid) and (room["status"] == "playing")
 
     if game_type == "halligalli":
-        my_idx = players.index(uid) if uid in players else 0
+        anchor_uid = uid if (uid in players) else players[0]
+        my_idx = players.index(anchor_uid)
         clockwise_players = players[my_idx:] + players[:my_idx]
         seats = {}
         for p in players:
@@ -243,6 +249,8 @@ def build_player_payload(room_id: str, room: dict, uid: str) -> dict:
             }
         base["halligalli"] = {
             "uid": uid,
+            "anchorUid": anchor_uid,
+            "isSpectator": is_spectator,
             "clockwisePlayers": clockwise_players,
             "currentTurn": current_turn,
             "isMyTurn": is_my_turn,
@@ -251,18 +259,24 @@ def build_player_payload(room_id: str, room: dict, uid: str) -> dict:
         }
         return base
 
-    # 고스톱 페이로드
+    # 고스톱 페이로드 (관전자는 손패 비공개 처리)
     mode = room["mode"]
     stop_target = 7 if mode == "맞고" else 3
     pending = gs.get("pending_choice")
     awaiting_gostop = gs.get("awaiting_gostop", False)
     scores = {p: calc_player_score(room, gs, p) for p in players}
 
-    my_idx = players.index(uid) if uid in players else 0
-    opponents = players[my_idx + 1:] + players[:my_idx]
+    if is_spectator:
+        opponents = list(players)
+        my_hand = []
+    else:
+        my_idx = players.index(uid)
+        opponents = players[my_idx + 1:] + players[:my_idx]
+        my_hand = gs["hands"].get(uid, [])
 
     base["game"] = {
         "uid": uid,
+        "isSpectator": is_spectator,
         "players": players,
         "opponents": opponents,
         "currentTurn": current_turn,
@@ -270,12 +284,12 @@ def build_player_payload(room_id: str, room: dict, uid: str) -> dict:
         "stopTarget": stop_target,
         "scores": scores,
         "goCount": gs.get("go_count", {p: 0 for p in players}),
-        "myHand": gs["hands"].get(uid, []),
+        "myHand": my_hand,
         "oppHandCounts": {o: len(gs["hands"].get(o, [])) for o in opponents},
         "board": gs["board"],
         "deckCount": len(gs["deck"]),
         "captured": gs["captured"],
-        "pending": pending if (pending and pending["player"] == uid and room["status"] == "playing") else None,
+        "pending": pending if (not is_spectator and pending and pending["player"] == uid and room["status"] == "playing") else None,
         "lastAction": gs.get("last_action"),
         "canGoStop": bool(is_my_turn and not pending and awaiting_gostop)
     }
@@ -385,6 +399,7 @@ async def api_lobby(uid: str):
             "curr_players": len(r["players"]),
             "max_players": r["max_players"],
             "players": r["players"],
+            "spectator_count": len(r.get("spectators", [])),
             "status": r["status"]
         })
 
@@ -434,6 +449,7 @@ async def api_create_room(req: CreateRoomRequest):
         "mode": mode_name,
         "max_players": max_p,
         "players": [req.uid],
+        "spectators": [],
         "point": req.point,
         "status": "waiting",
         "game_state": None,
@@ -450,12 +466,29 @@ async def api_join_room(req: JoinRoomRequest):
     if rid not in ROOMS:
         raise HTTPException(status_code=404, detail="유효하지 않은 방 코드입니다.")
     room = ROOMS[rid]
+    if req.uid in room.get("spectators", []):
+        room["spectators"].remove(req.uid)
+
     if req.uid not in room["players"]:
         if room["status"] != "waiting":
-            raise HTTPException(status_code=400, detail="이미 게임이 진행 중인 방입니다.")
+            raise HTTPException(status_code=400, detail="이미 게임이 진행 중인 방입니다. 관람하기를 이용해 주세요.")
         if len(room["players"]) >= room["max_players"]:
-            raise HTTPException(status_code=400, detail="방 정원이 가득 찼습니다.")
+            raise HTTPException(status_code=400, detail="방 정원이 가득 찼습니다. 관람하기를 이용해 주세요.")
         room["players"].append(req.uid)
+
+    PENDING_INVITES.pop(req.uid, None)
+    await manager.broadcast_room_state(rid)
+    return {"ok": True, "room_id": rid, "game_type": room.get("game_type", "gostop")}
+
+
+@app.post("/api/rooms/spectate")
+async def api_spectate_room(req: JoinRoomRequest):
+    rid = req.room_id.strip().upper()
+    if rid not in ROOMS:
+        raise HTTPException(status_code=404, detail="유효하지 않은 방 코드입니다.")
+    room = ROOMS[rid]
+    if req.uid not in room["players"] and req.uid not in room.setdefault("spectators", []):
+        room["spectators"].append(req.uid)
     PENDING_INVITES.pop(req.uid, None)
     await manager.broadcast_room_state(rid)
     return {"ok": True, "room_id": rid, "game_type": room.get("game_type", "gostop")}
@@ -717,7 +750,6 @@ def draw_from_deck_step(room_id: str, room: dict, uid: str):
         return
 
     drawn = gs["deck"].pop()
-    # 덱에서 보너스 패가 나오면 즉시 먹고 한 장 더 뒤집기
     while drawn.startswith("bonus"):
         add_to_captured(gs["captured"], uid, [drawn])
         gs["last_action"]["msg"] += " + 덱에서 보너스 패 획득!"
@@ -928,7 +960,7 @@ async def process_ai_turns_if_needed(room_id: str):
 
 
 # -----------------------------------------
-# 실시간 WebSocket 게임 & 채팅 통신 엔드포인트
+# 실시간 WebSocket 게임 & 관전 & 채팅 엔드포인트
 # -----------------------------------------
 @app.websocket("/ws/{room_id}/{uid}")
 async def websocket_endpoint(websocket: WebSocket, room_id: str, uid: str):
@@ -948,14 +980,17 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, uid: str):
                 break
 
             room = ROOMS[room_id]
+            is_spectator = (uid not in room["players"])
 
-            # 실시간 채팅 메시지 수신 및 전체 브로드캐스트
+            # 채팅은 플레이어와 관전자 모두 사용 가능
             if action == "chat":
                 text = str(data.get("text", "")).strip()
                 if text:
+                    sender_label = f"👁️{uid}" if is_spectator else uid
                     room.setdefault("chat_messages", []).append({
                         "id": str(uuid.uuid4())[:8],
-                        "sender": uid,
+                        "sender": sender_label,
+                        "raw_uid": uid,
                         "text": text[:120],
                         "ts": time.time()
                     })
@@ -963,7 +998,21 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, uid: str):
                         room["chat_messages"] = room["chat_messages"][-60:]
                     await manager.broadcast_room_state(room_id)
 
+            # 관전자가 대기중인 빈자리로 합류하기
+            elif action == "join_seat" and is_spectator:
+                if room["status"] == "waiting" and len(room["players"]) < room["max_players"]:
+                    if uid in room.get("spectators", []):
+                        room["spectators"].remove(uid)
+                    room["players"].append(uid)
+                    await manager.broadcast_room_state(room_id)
+
             elif action == "leave":
+                if is_spectator:
+                    if uid in room.get("spectators", []):
+                        room["spectators"].remove(uid)
+                    await manager.broadcast_room_state(room_id)
+                    break
+
                 human_players = [p for p in room["players"] if not is_ai(p) and p != uid]
                 if room["host"] == uid or len(human_players) == 0:
                     del ROOMS[room_id]
@@ -976,6 +1025,10 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, uid: str):
                     room["rematch_votes"] = {}
                 await manager.broadcast_room_state(room_id)
                 break
+
+            # 이하 액션은 실제 플레이어만 허용 (관전자 차단)
+            elif is_spectator:
+                continue
 
             elif action == "fill_ai_and_start" and uid == room["host"] and room["status"] == "waiting":
                 needed = room["max_players"] - len(room["players"])
@@ -1081,3 +1134,6 @@ async def websocket_endpoint(websocket: WebSocket, room_id: str, uid: str):
 
     except WebSocketDisconnect:
         manager.disconnect(room_id, uid)
+        if room_id in ROOMS and uid in ROOMS[room_id].get("spectators", []):
+            ROOMS[room_id]["spectators"].remove(uid)
+            await manager.broadcast_room_state(room_id)
