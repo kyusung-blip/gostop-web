@@ -55,6 +55,7 @@
   button:disabled { opacity: 0.55; cursor: default; transform: none; }
   .btn-primary { background: #FFD54F; color: #111; width: 100%; font-size: 15px; }
   .btn-secondary { background: #2E7D32; color: #fff; }
+  .btn-spectate { background: #0277BD; color: #fff; }
   .btn-danger { background: #C62828; color: #fff; }
   .btn-sm { padding: 6px 9px; font-size: 12px; }
 
@@ -116,6 +117,7 @@
     display: flex; justify-content: space-between; align-items: center;
     padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,0.1);
     font-size: 13px;
+    gap: 8px;
   }
   .room-badge-wait {
     background: #1B5E20; color: #A5D6A7; border: 1px solid #4CAF50;
@@ -128,6 +130,22 @@
   .invite-banner {
     background: #1B5E20; border: 2px solid #FFD54F; border-radius: 10px;
     padding: 12px; margin-bottom: 12px;
+  }
+
+  /* 관전자 모드 배너 */
+  .spectator-banner {
+    background: linear-gradient(90deg, #01579B 0%, #006064 100%);
+    border: 2px solid #4FC3F7;
+    border-radius: 10px;
+    padding: 8px 12px;
+    margin-bottom: 8px;
+    display: none;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    font-size: 12.5px;
+    font-weight: bold;
+    color: #E1F5FE;
   }
 
   /* 게임 테이블 공통 */
@@ -684,7 +702,7 @@
     </div>
   </div>
 
-  <!-- 2. 게임 선택 허브 화면 (네모 카드로 게임 선택) -->
+  <!-- 2. 게임 선택 허브 화면 -->
   <div id="screen-hub" class="screen">
     <div class="panel" style="display:flex; justify-content:space-between; align-items:center;">
       <div>
@@ -716,7 +734,7 @@
     </div>
   </div>
 
-  <!-- 3. 게임별 로비 화면 (고스톱 로비 / 할리갈리 로비 공용) -->
+  <!-- 3. 게임별 로비 화면 -->
   <div id="screen-lobby" class="screen">
     <div class="panel" style="display:flex; justify-content:space-between; align-items:center;">
       <div>
@@ -728,7 +746,6 @@
 
     <div id="invite-area"></div>
 
-    <!-- 3-A. 고스톱 방 만들기 옵션 -->
     <div id="create-panel-gostop" class="panel">
       <h3>🏠 맞고 / 고스톱 방 만들기</h3>
       <div class="option-group" id="mode-options">
@@ -743,7 +760,6 @@
       <button class="btn-primary" onclick="createRoom('gostop')">고스톱 방 생성하기</button>
     </div>
 
-    <!-- 3-B. 할리갈리 방 만들기 옵션 -->
     <div id="create-panel-halli" class="panel" style="display:none;">
       <h3>🔔 할리갈리 방 만들기 (실수 패널티 -1점)</h3>
       <div class="option-group" id="halli-players-options">
@@ -756,7 +772,7 @@
 
     <div class="panel">
       <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-        <h3 style="margin:0;">🚪 방 참여하기 (개설된 방 목록)</h3>
+        <h3 style="margin:0;">🚪 방 참여 및 관람하기 (개설된 방 목록)</h3>
         <button class="btn-secondary btn-sm" onclick="refreshLobbyData()">🔄 새로고침</button>
       </div>
       <div style="display:flex; gap:8px; margin-bottom:12px;">
@@ -779,7 +795,7 @@
     </div>
   </div>
 
-  <!-- 4. 대기실 & 실시간 게임방 화면 -->
+  <!-- 4. 대기실 & 실시간 게임방 & 관전방 화면 -->
   <div id="screen-room" class="screen">
     <div class="room-topbar">
       <div style="font-size:14px; font-weight:bold; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" id="room-header-title">🎮 게임방</div>
@@ -794,10 +810,16 @@
       </div>
     </div>
 
+    <!-- 관전자 전용 상단 알림 배너 (빈자리 발생 시 참여 버튼 자동 활성화) -->
+    <div id="spectator-banner" class="spectator-banner">
+      <span id="spectator-status-txt">👁️ 관전 모드로 시청 중입니다.</span>
+      <button id="btn-join-seat" class="btn-primary btn-sm" style="width:auto; display:none;" onclick="sendWsAction('join_seat')">🙋‍♂️ 빈자리 참여하기</button>
+    </div>
+
     <!-- 롤 연속킬 아나운서 스타일 GO 중앙 오버레이 -->
     <div id="go-announcer-overlay"></div>
 
-    <!-- 게임 화면을 방해하지 않는 반투명 플로팅 채팅창 -->
+    <!-- 반투명 플로팅 채팅창 -->
     <div id="chat-popup" class="chat-floating">
       <div class="chat-header">
         <span>💬 실시간 대화창</span>
@@ -819,7 +841,7 @@
       </div>
     </div>
 
-    <!-- 게임 화면을 가리지 않는 반투명 미니 족보 팝업 -->
+    <!-- 반투명 미니 족보 팝업 -->
     <div id="jokbo-popup" class="jokbo-floating">
       <div class="jokbo-header">
         <span>📜 고스톱 & 맞고 점수 족보</span>
@@ -871,7 +893,7 @@
       <div id="wait-invite-section"></div>
     </div>
 
-    <!-- 4-B. 고스톱 실제 게임 테이블 뷰 -->
+    <!-- 4-B. 고스톱 실제 게임 및 관전 테이블 뷰 -->
     <div id="playing-view" style="display:none;">
       <div id="turn-banner"></div>
 
@@ -896,8 +918,10 @@
 
       <div id="zone-my-captured"></div>
 
-      <div style="font-size:13px; font-weight:bold; color:#E8F5E9; margin-top:4px;">🃏 내 손패 (바닥 일치 패 앞쪽 추천 정렬 · 터치해서 내기)</div>
-      <div id="my-hand-grid"></div>
+      <div id="my-hand-section">
+        <div style="font-size:13px; font-weight:bold; color:#E8F5E9; margin-top:4px;">🃏 내 손패 (바닥 일치 패 앞쪽 추천 정렬 · 터치해서 내기)</div>
+        <div id="my-hand-grid"></div>
+      </div>
     </div>
 
     <!-- 4-C. 할리갈리 시계 방향 원형 테이블 뷰 -->
@@ -910,7 +934,7 @@
         <div class="halli-row-mid">
           <div id="halli-seat-left" style="min-width:110px;"></div>
 
-          <button class="bell-btn" onclick="ringHalliBell()">
+          <button id="btn-halli-bell" class="bell-btn" onclick="ringHalliBell()">
             <span class="bell-icon">🔔</span>
             <span class="bell-label">종 치기!</span>
           </button>
@@ -921,7 +945,7 @@
         <div class="halli-row-bot" id="halli-seat-bottom"></div>
       </div>
 
-      <div style="margin-top:10px;">
+      <div id="halli-flip-wrap" style="margin-top:10px;">
         <button id="btn-halli-flip" class="btn-primary" style="font-size:16px; padding:14px;" onclick="flipHalliCard()">
           🃏 내 카드 1장 뒤집기
         </button>
@@ -941,7 +965,7 @@
   </div>
 </div>
 
-<!-- 게임 종료 정산 및 재경기 투표 중앙 모달창 (고스톱 & 할리갈리 공용) -->
+<!-- 게임 종료 정산 및 재경기 투표 중앙 모달창 (관전자는 결과 확인 및 나가기 가능) -->
 <div id="result-modal" class="modal-backdrop">
   <div class="modal-card">
     <div id="res-title" style="font-size:20px; font-weight:900; color:#FFD54F;">🏆 게임 종료</div>
@@ -979,7 +1003,6 @@
   let prevGoCounts = {};
   let goBannerTimer = null;
 
-  // 채팅 상태 추적 변수
   let isChatOpen = false;
   let unreadChatCount = 0;
   let lastSeenChatId = null;
@@ -1229,7 +1252,8 @@
     if (list.length > 0) {
       const latest = list[list.length - 1];
       if (latest.id !== lastSeenChatId) {
-        if (lastSeenChatId !== null && latest.sender !== currentUser) {
+        const isFromMe = (latest.raw_uid === currentUser) || (latest.sender === currentUser);
+        if (lastSeenChatId !== null && !isFromMe) {
           playSfx("chat");
           if (!isChatOpen) {
             unreadChatCount += 1;
@@ -1246,10 +1270,10 @@
     }
 
     logDiv.innerHTML = list.map(m => {
-      const isMine = (m.sender === currentUser);
+      const isMine = (m.raw_uid === currentUser) || (m.sender === currentUser);
       return `
         <div class="chat-msg ${isMine ? 'mine' : 'other'}">
-          ${isMine ? '' : `<div class="chat-sender">👤 ${escapeHtml(m.sender)}</div>`}
+          ${isMine ? '' : `<div class="chat-sender">${escapeHtml(m.sender)}</div>`}
           <div>${escapeHtml(m.text)}</div>
         </div>`;
     }).join("");
@@ -1469,14 +1493,18 @@
         roomsDiv.innerHTML = `<div style="color:#aaa; font-size:13px; padding:6px 0;">현재 개설된 방이 없습니다. 위에서 새 방을 만들어 보세요!</div>`;
       } else {
         roomsDiv.innerHTML = filteredRooms.map(r => {
-          const isWaiting = (r.status === "waiting") && (r.curr_players < r.max_players);
-          const statusBadge = isWaiting
+          const canJoin = (r.status === "waiting") && (r.curr_players < r.max_players);
+          const statusBadge = canJoin
             ? `<span class="room-badge-wait">🟢 대기중</span>`
-            : `<span class="room-badge-play">🔥 게임중</span>`;
-          const joinBtn = isWaiting
+            : `<span class="room-badge-play">🔥 진행중/만원</span>`;
+
+          // 빈자리 있으면 [입장하기], 꽉 찼거나 게임 중이면 [👁️ 관람하기] 제공
+          const actionBtn = canJoin
             ? `<button class="btn-primary btn-sm" style="width:auto;" onclick="joinRoom('${r.room_id}')">입장하기</button>`
-            : `<button class="btn-secondary btn-sm" disabled>진행중</button>`;
+            : `<button class="btn-spectate btn-sm" onclick="spectateRoom('${r.room_id}')">👁️ 관람하기</button>`;
+
           const subRule = r.game_type === "halligalli" ? "실수 -1점" : `점당 ${r.point.toLocaleString()}원`;
+          const specTxt = r.spectator_count > 0 ? ` · 👁️ 관전 ${r.spectator_count}명` : "";
 
           return `
             <div class="room-list-row">
@@ -1485,10 +1513,10 @@
                   ${statusBadge} <b>[${r.mode}] ${r.room_id}</b> · ${subRule}
                 </div>
                 <div style="font-size:12px; color:#C8E6C9;">
-                  방장: ${r.host} · 인원: <b>${r.curr_players}/${r.max_players}명</b> (${r.players.join(", ")})
+                  방장: ${r.host} · 인원: <b>${r.curr_players}/${r.max_players}명</b> (${r.players.join(", ")})${specTxt}
                 </div>
               </div>
-              <div>${joinBtn}</div>
+              <div style="flex-shrink:0;">${actionBtn}</div>
             </div>`;
         }).join("");
       }
@@ -1579,6 +1607,21 @@
     }
   }
 
+  async function spectateRoom(roomId) {
+    const res = await fetch("/api/rooms/spectate", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ uid: currentUser, room_id: roomId })
+    });
+    const data = await res.json();
+    if (res.ok) {
+      if (data.game_type) selectedPortalGame = data.game_type;
+      connectToRoom(data.room_id);
+    } else {
+      alert(data.detail || "관람 입장 실패");
+    }
+  }
+
   // =========================================
   // 실시간 WebSocket 방 연결 및 상태 렌더링
   // =========================================
@@ -1629,6 +1672,7 @@
     isChatOpen = false;
     document.getElementById("jokbo-popup").style.display = "none";
     document.getElementById("chat-popup").style.display = "none";
+    document.getElementById("spectator-banner").style.display = "none";
     document.getElementById("go-announcer-overlay").style.display = "none";
     if (ws) { try { ws.close(); } catch(e) {} ws = null; }
     enterLobby();
@@ -1648,14 +1692,35 @@
 
   function renderRoomState(state) {
     const isHalli = (state.game_type === "halligalli");
+    const isSpectator = Boolean(state.is_spectator);
+    const specList = state.spectators || [];
+    const specCountTxt = specList.length > 0 ? ` · 👁️${specList.length}` : "";
+
     document.getElementById("room-header-title").innerText = isHalli
-      ? `🔔 [${state.mode}] 방: ${state.room_id}`
-      : `🎴 [${state.mode}] 방: ${state.room_id} (점당 ${state.point.toLocaleString()}원)`;
+      ? `🔔 [${state.mode}] ${state.room_id}${specCountTxt}`
+      : `🎴 [${state.mode}] ${state.room_id} (${state.point.toLocaleString()}원)${specCountTxt}`;
+
+    // 관전자 상단 배너 표시 및 대기중 빈자리 참여하기 버튼 제어
+    const specBanner = document.getElementById("spectator-banner");
+    const joinSeatBtn = document.getElementById("btn-join-seat");
+    if (isSpectator) {
+      specBanner.style.display = "flex";
+      const hasOpenSeat = (state.status === "waiting") && (state.players.length < state.max_players);
+      if (hasOpenSeat) {
+        document.getElementById("spectator-status-txt").innerText = "🟢 빈자리가 생겼습니다! 지금 바로 참여할 수 있습니다.";
+        joinSeatBtn.style.display = "inline-block";
+      } else {
+        document.getElementById("spectator-status-txt").innerText = `👁️ 관전 모드로 시청 중입니다. (현재 관전자 ${specList.length}명)`;
+        joinSeatBtn.style.display = "none";
+      }
+    } else {
+      specBanner.style.display = "none";
+      joinSeatBtn.style.display = "none";
+    }
 
     document.getElementById("btn-jokbo-toggle").style.display = isHalli ? "none" : "inline-block";
     if (isHalli) document.getElementById("jokbo-popup").style.display = "none";
 
-    // 실시간 채팅창 업데이트
     renderRoomChat(state.chat_messages);
 
     if (prevRoomStatus !== state.status) {
@@ -1706,6 +1771,7 @@
   function renderResultModal(state) {
     const r = state.last_result;
     const votes = state.rematch_votes || {};
+    const isSpectator = Boolean(state.is_spectator);
     const modal = document.getElementById("result-modal");
     modal.style.display = "flex";
 
@@ -1775,14 +1841,19 @@
         </div>`;
     }).join("");
 
-    const myVote = votes[currentUser] || "pending";
     const rematchBtn = document.getElementById("btn-rematch");
-    if (myVote === "yes") {
+    if (isSpectator) {
       rematchBtn.disabled = true;
-      rematchBtn.innerText = "✅ 다시 하기 선택 완료 (대기중)";
+      rematchBtn.innerText = "👁️ 관전 중 (재경기 투표 대기)";
     } else {
-      rematchBtn.disabled = false;
-      rematchBtn.innerText = "🔄 다시 하기";
+      const myVote = votes[currentUser] || "pending";
+      if (myVote === "yes") {
+        rematchBtn.disabled = true;
+        rematchBtn.innerText = "✅ 다시 하기 선택 완료 (대기중)";
+      } else {
+        rematchBtn.disabled = false;
+        rematchBtn.innerText = "🔄 다시 하기";
+      }
     }
   }
 
@@ -1790,12 +1861,24 @@
     const curr = state.players.length;
     const max = state.max_players;
     const needed = max - curr;
+    const isSpectator = Boolean(state.is_spectator);
+    const specList = state.spectators || [];
+
     document.getElementById("wait-status-text").innerText = `👥 참여 인원 (${curr}/${max}명)`;
     document.getElementById("wait-players-list").innerHTML =
-      `참여자: <b>${state.players.join(", ")}</b> (방장: <b>${state.host}</b>)`;
+      `참여자: <b>${state.players.join(", ")}</b> (방장: <b>${state.host}</b>)` +
+      (specList.length > 0 ? `<br><span style="font-size:12px; color:#81D4FA;">👁️ 관전자: ${specList.join(", ")}</span>` : "");
 
     const startSec = document.getElementById("wait-start-section");
     const inviteSec = document.getElementById("wait-invite-section");
+
+    if (isSpectator) {
+      startSec.innerHTML = needed > 0
+        ? `<button class="btn-primary" onclick="sendWsAction('join_seat')">🙋‍♂️ 빈자리에 플레이어로 참여하기</button>`
+        : `<div style="color:#81D4FA; font-size:13px;">👁️ 정원이 가득 차서 관전 대기 중입니다.</div>`;
+      inviteSec.innerHTML = "";
+      return;
+    }
 
     if (needed > 0) {
       if (state.host === currentUser) {
@@ -1847,7 +1930,7 @@
   }
 
   // =========================================
-  // 할리갈리 시계 방향 원형 테이블 렌더링
+  // 할리갈리 시계 방향 원형 테이블 렌더링 (관전 지원)
   // =========================================
   function buildHalliSeatHtml(hg, playerId, labelPrefix) {
     if (!playerId) return "";
@@ -1875,19 +1958,36 @@
 
   function renderHalliTable(hg) {
     const banner = document.getElementById("halli-banner");
+    const flipWrap = document.getElementById("halli-flip-wrap");
     const flipBtn = document.getElementById("btn-halli-flip");
-    const myClosed = hg.seats[hg.uid]?.closedCount ?? 0;
+    const bellBtn = document.getElementById("btn-halli-bell");
+    const isSpectator = Boolean(hg.isSpectator);
 
-    if (hg.isMyTurn) {
-      banner.className = "turn-me";
-      banner.innerText = "👉 당신의 차례입니다! 아래 버튼을 눌러 카드를 뒤집으세요!";
-      flipBtn.disabled = (myClosed === 0);
-      flipBtn.innerText = myClosed > 0 ? `🃏 내 카드 1장 뒤집기 (남은 패 ${myClosed}장)` : "남은 뒷면 카드 없음";
-    } else {
+    if (isSpectator) {
       banner.className = "turn-opp";
-      banner.innerText = `⏳ ${hg.currentTurn}님의 차례입니다... (5개가 되면 언제든 종을 치세요!)`;
-      flipBtn.disabled = true;
-      flipBtn.innerText = `🃏 ${hg.currentTurn}님 차례 대기중 (내 남은 패 ${myClosed}장)`;
+      banner.innerText = `👁️ 관전 중 · 현재 ${hg.currentTurn}님의 차례입니다!`;
+      flipWrap.style.display = "none";
+      bellBtn.disabled = true;
+      bellBtn.style.opacity = "0.75";
+      bellBtn.style.cursor = "default";
+    } else {
+      flipWrap.style.display = "block";
+      bellBtn.disabled = false;
+      bellBtn.style.opacity = "1";
+      bellBtn.style.cursor = "pointer";
+
+      const myClosed = hg.seats[hg.uid]?.closedCount ?? 0;
+      if (hg.isMyTurn) {
+        banner.className = "turn-me";
+        banner.innerText = "👉 당신의 차례입니다! 아래 버튼을 눌러 카드를 뒤집으세요!";
+        flipBtn.disabled = (myClosed === 0);
+        flipBtn.innerText = myClosed > 0 ? `🃏 내 카드 1장 뒤집기 (남은 패 ${myClosed}장)` : "남은 뒷면 카드 없음";
+      } else {
+        banner.className = "turn-opp";
+        banner.innerText = `⏳ ${hg.currentTurn}님의 차례입니다... (5개가 되면 언제든 종을 치세요!)`;
+        flipBtn.disabled = true;
+        flipBtn.innerText = `🃏 ${hg.currentTurn}님 차례 대기중 (내 남은 패 ${myClosed}장)`;
+      }
     }
 
     const cw = hg.clockwisePlayers;
@@ -1903,7 +2003,8 @@
       rightP = cw[3];
     }
 
-    document.getElementById("halli-seat-bottom").innerHTML = buildHalliSeatHtml(hg, cw[0], "🙋‍♂️ ");
+    const botPrefix = isSpectator ? "👤 " : "🙋‍♂️ ";
+    document.getElementById("halli-seat-bottom").innerHTML = buildHalliSeatHtml(hg, cw[0], botPrefix);
     document.getElementById("halli-seat-top").innerHTML = buildHalliSeatHtml(hg, topP, "👤 ");
     document.getElementById("halli-seat-left").innerHTML = buildHalliSeatHtml(hg, leftP, "👈 ");
     document.getElementById("halli-seat-right").innerHTML = buildHalliSeatHtml(hg, rightP, "👉 ");
@@ -1929,7 +2030,7 @@
   }
 
   // =========================================
-  // 고스톱 4개 구역 독립 부분 렌더링 엔진
+  // 고스톱 렌더링 엔진 (플레이어 & 관전자 공용)
   // =========================================
   function cardImgUrl(cardId) {
     return `/cards/${cardId}.png`;
@@ -1975,6 +2076,7 @@
 
   function renderGameTable(mode, g) {
     playLock = false;
+    const isSpectator = Boolean(g.isSpectator);
 
     if (g.goCount) {
       for (const [pUid, cnt] of Object.entries(g.goCount)) {
@@ -1987,7 +2089,10 @@
     }
 
     const banner = document.getElementById("turn-banner");
-    if (g.isMyTurn) {
+    if (isSpectator) {
+      banner.className = "turn-opp";
+      banner.innerText = `👁️ 관전 중 · 현재 ${g.currentTurn}님의 차례입니다! (스톱 기준: ${g.stopTarget}점)`;
+    } else if (g.isMyTurn) {
       banner.className = "turn-me";
       banner.innerText = `👉 당신의 차례입니다! 아래 화투패를 직접 터치하세요. (스톱 기준: ${g.stopTarget}점)`;
     } else {
@@ -1996,23 +2101,43 @@
     }
 
     const gsBar = document.getElementById("gostop-bar");
-    if (g.canGoStop) {
+    if (!isSpectator && g.canGoStop) {
       gsBar.style.display = "block";
       document.getElementById("gostop-text").innerText = `🎉 현재 ${g.scores[g.uid]}점! 고(GO) 또는 스톱(STOP)을 선택하세요!`;
     } else {
       gsBar.style.display = "none";
     }
 
+    // 관전자일 때는 모든 참여 플레이어의 먹은 패 현황을 나란히 표시
     const oppZone = document.getElementById("zone-opponent");
-    if (mode === "맞고" || g.opponents.length === 1) {
-      const opp = g.opponents[0];
-      oppZone.innerHTML = buildCapturedHtml(g, opp, `👤 상대: ${opp}`, g.currentTurn === opp, true, g.oppHandCounts[opp]);
+    const myCapZone = document.getElementById("zone-my-captured");
+    const myHandSec = document.getElementById("my-hand-section");
+
+    if (isSpectator) {
+      myCapZone.innerHTML = "";
+      myHandSec.style.display = "none";
+      if (g.players.length === 2) {
+        oppZone.innerHTML = g.players.map(p =>
+          buildCapturedHtml(g, p, `👤 ${p}`, g.currentTurn === p, true, g.oppHandCounts[p])
+        ).join("");
+      } else {
+        oppZone.innerHTML = `<div class="opp-grid-3p">` + g.players.map(p =>
+          buildCapturedHtml(g, p, `👤 ${p}`, g.currentTurn === p, true, g.oppHandCounts[p])
+        ).join("") + `</div>`;
+      }
     } else {
-      const lOpp = g.opponents[0], rOpp = g.opponents[1];
-      oppZone.innerHTML = `<div class="opp-grid-3p">
-        ${buildCapturedHtml(g, lOpp, `👈 ${lOpp}`, g.currentTurn === lOpp, true, g.oppHandCounts[lOpp])}
-        ${buildCapturedHtml(g, rOpp, `👉 ${rOpp}`, g.currentTurn === rOpp, true, g.oppHandCounts[rOpp])}
-      </div>`;
+      myHandSec.style.display = "block";
+      if (mode === "맞고" || g.opponents.length === 1) {
+        const opp = g.opponents[0];
+        oppZone.innerHTML = buildCapturedHtml(g, opp, `👤 상대: ${opp}`, g.currentTurn === opp, true, g.oppHandCounts[opp]);
+      } else {
+        const lOpp = g.opponents[0], rOpp = g.opponents[1];
+        oppZone.innerHTML = `<div class="opp-grid-3p">
+          ${buildCapturedHtml(g, lOpp, `👈 ${lOpp}`, g.currentTurn === lOpp, true, g.oppHandCounts[lOpp])}
+          ${buildCapturedHtml(g, rOpp, `👉 ${rOpp}`, g.currentTurn === rOpp, true, g.oppHandCounts[rOpp])}
+        </div>`;
+      }
+      myCapZone.innerHTML = buildCapturedHtml(g, g.uid, `🙋‍♂️ 나 (${g.uid})`, g.isMyTurn, false, 0);
     }
 
     document.getElementById("deck-count").innerText = `🎴 덱: ${g.deckCount}장`;
@@ -2026,7 +2151,7 @@
       lastRenderedActionTs = act.ts;
       playSfx("match");
       let animClass = "anim-me";
-      if (act.actor !== g.uid) {
+      if (isSpectator || act.actor !== g.uid) {
         if (g.opponents.length === 1) animClass = "anim-top";
         else if (act.actor === g.opponents[0]) animClass = "anim-left";
         else animClass = "anim-right";
@@ -2041,37 +2166,36 @@
       setTimeout(() => { stage.innerHTML = ""; }, 820);
     }
 
-    document.getElementById("zone-my-captured").innerHTML =
-      buildCapturedHtml(g, g.uid, `🙋‍♂️ 나 (${g.uid})`, g.isMyTurn, false, 0);
+    if (!isSpectator) {
+      const handGrid = document.getElementById("my-hand-grid");
+      const canPlay = g.isMyTurn && !g.pending;
+      const boardMonths = new Set(g.board.map(b => b.split("_")[0]));
 
-    const handGrid = document.getElementById("my-hand-grid");
-    const canPlay = g.isMyTurn && !g.pending;
-    const boardMonths = new Set(g.board.map(b => b.split("_")[0]));
+      const sortedHand = [...g.myHand].sort((a, b) => {
+        const aMatch = a.startsWith("bonus") || boardMonths.has(a.split("_")[0]);
+        const bMatch = b.startsWith("bonus") || boardMonths.has(b.split("_")[0]);
+        if (aMatch !== bMatch) return aMatch ? -1 : 1;
+        const aMonth = a.startsWith("bonus") ? 99 : parseInt(a.split("_")[0], 10);
+        const bMonth = b.startsWith("bonus") ? 99 : parseInt(b.split("_")[0], 10);
+        return aMonth - bMonth;
+      });
 
-    const sortedHand = [...g.myHand].sort((a, b) => {
-      const aMatch = a.startsWith("bonus") || boardMonths.has(a.split("_")[0]);
-      const bMatch = b.startsWith("bonus") || boardMonths.has(b.split("_")[0]);
-      if (aMatch !== bMatch) return aMatch ? -1 : 1;
-      const aMonth = a.startsWith("bonus") ? 99 : parseInt(a.split("_")[0], 10);
-      const bMonth = b.startsWith("bonus") ? 99 : parseInt(b.split("_")[0], 10);
-      return aMonth - bMonth;
-    });
-
-    handGrid.innerHTML = sortedHand.map(c => {
-      const isMatch = c.startsWith("bonus") || boardMonths.has(c.split("_")[0]);
-      const stateCls = canPlay ? (isMatch ? "playable matched-rec" : "playable") : "disabled";
-      const badgeHtml = (canPlay && isMatch) ? `<span class="rec-badge">✨ 먹기</span>` : "";
-      return `
-        <div class="hand-wrap">
-          ${badgeHtml}
-          <img class="hand-card ${stateCls}"
-               src="${cardImgUrl(c)}"
-               onclick="onHandCardTap(this, '${c}', ${canPlay})">
-        </div>`;
-    }).join("");
+      handGrid.innerHTML = sortedHand.map(c => {
+        const isMatch = c.startsWith("bonus") || boardMonths.has(c.split("_")[0]);
+        const stateCls = canPlay ? (isMatch ? "playable matched-rec" : "playable") : "disabled";
+        const badgeHtml = (canPlay && isMatch) ? `<span class="rec-badge">✨ 먹기</span>` : "";
+        return `
+          <div class="hand-wrap">
+            ${badgeHtml}
+            <img class="hand-card ${stateCls}"
+                 src="${cardImgUrl(c)}"
+                 onclick="onHandCardTap(this, '${c}', ${canPlay})">
+          </div>`;
+      }).join("");
+    }
 
     const modal = document.getElementById("choice-modal");
-    if (g.pending) {
+    if (!isSpectator && g.pending) {
       modal.style.display = "flex";
       document.getElementById("modal-options").innerHTML = g.pending.options.map(opt => `
         <button class="modal-opt-btn" onclick="onModalPick('${opt}')">
