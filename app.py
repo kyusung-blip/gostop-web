@@ -3,6 +3,7 @@ import json
 import time
 import uuid
 import asyncio
+from datetime import datetime, timezone, timedelta
 import random
 from typing import Dict, List
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect, HTTPException
@@ -507,6 +508,84 @@ async def api_spectate_room(req: JoinRoomRequest):
     PENDING_INVITES.pop(req.uid, None)
     await manager.broadcast_room_state(rid)
     return {"ok": True, "room_id": rid, "game_type": room.get("game_type", "gostop")}
+# =========================================
+# ◀ 여기부터 영어 교육 진도 및 연속 학습일(스트릭) API 추가
+# =========================================
+KST = timezone(timedelta(hours=9))
+
+
+class EduCompleteRequest(BaseModel):
+    uid: str
+    mode: str  # "alphabet" 또는 "words"
+
+
+def get_kst_today_str() -> str:
+    return datetime.now(KST).strftime("%Y-%m-%d")
+
+
+def get_kst_yesterday_str() -> str:
+    return (datetime.now(KST) - timedelta(days=1)).strftime("%Y-%m-%d")
+
+
+def compute_effective_streak(edu_data: dict) -> tuple[int, bool]:
+    """오늘 학습 완료 여부와 현재 유효한 연속 학습일수 반환"""
+    today = get_kst_today_str()
+    yesterday = get_kst_yesterday_str()
+    last_date = edu_data.get("last_date")
+    streak = edu_data.get("streak", 0)
+
+    if last_date == today:
+        return streak, True
+    elif last_date == yesterday:
+        return streak, False
+    else:
+        return 0, False
+
+
+@app.get("/api/edu/{uid}")
+async def api_get_edu(uid: str):
+    users, _ = load_json("data/users.json")
+    if uid not in users:
+        raise HTTPException(status_code=404, detail="사용자를 찾을 수 없습니다.")
+
+    edu = users[uid].setdefault("edu", {"streak": 0, "last_date": None, "total_days": 0})
+    eff_streak, completed_today = compute_effective_streak(edu)
+    return {
+        "uid": uid,
+        "streak": eff_streak,
+        "completed_today": completed_today,
+        "last_date": edu.get("last_date"),
+        "total_days": edu.get("total_days", 0)
+    }
+
+
+@app.post("/api/edu/complete")
+async def api_complete_edu(req: EduCompleteRequest):
+    uid = req.uid.strip()
+    users, sha = load_json("data/users.json")
+    if uid not in users:
+        raise HTTPException(status_code=404, detail="사용자를 찾을 수 없습니다.")
+
+    edu = users[uid].setdefault("edu", {"streak": 0, "last_date": None, "total_days": 0})
+    today = get_kst_today_str()
+    yesterday = get_kst_yesterday_str()
+    last_date = edu.get("last_date")
+
+    if last_date != today:
+        if last_date == yesterday:
+            edu["streak"] = edu.get("streak", 0) + 1
+        else:
+            edu["streak"] = 1
+        edu["last_date"] = today
+        edu["total_days"] = edu.get("total_days", 0) + 1
+        save_json("data/users.json", users, sha, f"Edu complete ({req.mode}): {uid} -> {edu['streak']}d")
+
+    return {
+        "ok": True,
+        "streak": edu["streak"],
+        "completed_today": True,
+        "total_days": edu["total_days"]
+    }
 
 
 # -----------------------------------------
