@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>🎴 맞고 & 고스톱 대전</title>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #102418; color: #FFFFFF; min-height: 100vh;
+  }
+  .container { max-width: 720px; margin: 0 auto; padding: 10px; }
+  .screen { display: none; }
+  .screen.active { display: block; }
+  .panel {
+    background: rgba(0, 36, 16, 0.9); border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 12px; padding: 16px; margin-bottom: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+  }
+  h3 { margin: 0 0 12px 0; }
+  input[type="text"] {
+    width: 100%; padding: 12px; margin-bottom: 10px; border-radius: 8px;
+    border: 1px solid #4CAF50; background: #0A1A10; color: #fff; font-size: 15px; user-select: text;
+  }
+  button {
+    padding: 11px 16px; border: none; border-radius: 8px; font-size: 14px;
+    font-weight: bold; cursor: pointer; transition: transform 0.1s ease, opacity 0.15s;
+  }
+  button:active { transform: scale(0.97); }
+  button:disabled { opacity: 0.55; cursor: default; transform: none; }
+  .btn-primary { background: #FFD54F; color: #111; width: 100%; font-size: 15px; }
+  .btn-secondary { background: #2E7D32; color: #fff; }
+  .btn-spectate { background: #0277BD; color: #fff; }
+  .btn-danger { background: #C62828; color: #fff; }
+  .btn-sm { padding: 6px 9px; font-size: 12px; }
+
+  .option-group { display: flex; gap: 8px; margin-bottom: 12px; }
+  .opt-chip {
+    flex: 1; text-align: center; padding: 10px 6px; border-radius: 8px;
+    background: rgba(255,255,255,0.08); border: 1.5px solid rgba(255,255,255,0.2);
+    font-size: 13px; font-weight: bold; cursor: pointer;
+  }
+  .opt-chip.selected { background: rgba(255, 213, 79, 0.2); border-color: #FFD54F; color: #FFD54F; }
+
+  .friend-row, .room-list-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,0.1); font-size: 13px; gap: 8px;
+  }
+  .room-badge-wait { background: #1B5E20; color: #A5D6A7; border: 1px solid #4CAF50; padding: 2px 7px; border-radius: 5px; font-size: 11px; font-weight: bold; }
+  .room-badge-play { background: #4E342E; color: #FFCC80; border: 1px solid #FF9800; padding: 2px 7px; border-radius: 5px; font-size: 11px; font-weight: bold; }
+  .invite-banner { background: #1B5E20; border: 2px solid #FFD54F; border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+
+  .spectator-banner {
+    background: linear-gradient(90deg, #01579B 0%, #006064 100%);
+    border: 2px solid #4FC3F7; border-radius: 10px; padding: 8px 12px; margin-bottom: 8px;
+    display: none; justify-content: space-between; align-items: center; gap: 8px;
+    font-size: 12.5px; font-weight: bold; color: #E1F5FE;
+  }
+
+  .room-topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; padding: 4px 2px; gap: 6px; }
+  #turn-banner { padding: 8px 10px; border-radius: 8px; font-size: 13px; font-weight: bold; text-align: center; margin-bottom: 6px; }
+  .turn-me { background: #1B5E20; border: 2px solid #FFD54F; color: #FFF9C4; }
+  .turn-opp { background: #1C313A; border: 1px solid #455A64; color: #CFD8DC; }
+
+  #gostop-bar { display: none; background: rgba(183, 28, 28, 0.96); border: 2px solid #FFD54F; border-radius: 10px; padding: 10px; margin-bottom: 8px; text-align: center; }
+  .gs-btns { display: flex; gap: 10px; margin-top: 8px; }
+  .btn-go { flex: 1; background: #FFD54F; color: #000; font-size: 15px; }
+  .btn-stop { flex: 1; background: #FFFFFF; color: #B71C1C; font-size: 15px; }
+
+  .opp-grid-3p { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .player-box { background: rgba(0, 28, 12, 0.85); border: 1px solid rgba(255,255,255,0.22); border-radius: 10px; padding: 7px 9px; margin-bottom: 6px; }
+  .player-box.active-turn { border: 2.5px solid #FFD54F; background: rgba(0, 48, 22, 0.95); }
+  .p-header { display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: bold; }
+  .turn-pill { background: #FFD54F; color: #000; padding: 1px 6px; border-radius: 4px; font-size: 11px; }
+  .hand-backs { margin-top: 3px; font-size: 11px; color: #C8E6C9; }
+  .back-mini { display: inline-block; width: 10px; height: 15px; background: #B71C1C; border: 1px solid #fff; border-radius: 2px; margin-right: 2px; vertical-align: middle; }
+
+  .cap-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 5px; }
+  .cap-col { background: rgba(0,0,0,0.32); border-radius: 6px; padding: 4px; min-height: 56px; }
+  .cap-label { font-size: 10px; color: #A5D6A7; font-weight: bold; margin-bottom: 2px; }
+  .cap-cards { display: flex; flex-wrap: wrap; align-items: center; }
+  .cap-cards img { width: 28px; height: 42px; border-radius: 3px; border: 1px solid #111; box-shadow: 1px 1px 3px rgba(0,0,0,0.6); }
+
+  #center-mat {
+    position: relative; background: radial-gradient(circle, #1B5E20 0%, #0D3B14 100%);
+    border: 5px solid #4E342E; border-radius: 14px; padding: 10px;
+    box-shadow: inset 0 0 20px rgba(0,0,0,0.8); margin-bottom: 6px; min-height: 118px;
+  }
+  .mat-top { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-size: 12px; }
+  .deck-badge { background: #B71C1C; border: 1px solid #FFD54F; padding: 2px 8px; border-radius: 5px; font-weight: bold; }
+  #board-cards { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 5px; min-height: 72px; }
+  #board-cards img { width: 46px; height: 69px; border-radius: 4px; border: 1px solid #111; box-shadow: 1px 2px 5px rgba(0,0,0,0.6); }
+
+  #action-stage { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); z-index: 25; pointer-events: none; text-align: center; }
+  .pair-wrap { position: relative; width: 68px; height: 78px; display: inline-block; margin: 0 4px; }
+  .pair-wrap img.b-card { position: absolute; left: 0; top: 6px; width: 46px; height: 69px; border-radius: 4px; border: 1px solid #111; }
+  .pair-wrap img.p-card { position: absolute; left: 16px; top: 0; width: 46px; height: 69px; border-radius: 4px; border: 2px solid #FFD54F; }
+
+  @keyframes flyDown { 0% { transform: scale(1.35) translateY(-20px); opacity: 0.3; } 40% { transform: scale(1) translateY(0); opacity: 1; } 100% { transform: scale(0.4) translateY(120px); opacity: 0; } }
+  @keyframes flyUp { 0% { transform: scale(1.35) translateY(20px); opacity: 0.3; } 40% { transform: scale(1) translateY(0); opacity: 1; } 100% { transform: scale(0.4) translateY(-120px); opacity: 0; } }
+  @keyframes flyLeft { 0% { transform: scale(1.35); opacity: 0.3; } 40% { transform: scale(1); opacity: 1; } 100% { transform: scale(0.4) translate(-130px, -40px); opacity: 0; } }
+  @keyframes flyRight { 0% { transform: scale(1.35); opacity: 0.3; } 40% { transform: scale(1); opacity: 1; } 100% { transform: scale(0.4) translate(130px, -40px); opacity: 0; } }
+  .anim-me { animation: flyDown 0.8s ease forwards; }
+  .anim-top { animation: flyUp 0.8s ease forwards; }
+  .anim-left { animation: flyLeft 0.8s ease forwards; }
+  .anim-right { animation: flyRight 0.8s ease forwards; }
+
+  #go-announcer-overlay { display: none; position: fixed; top: 38%; left: 50%; transform: translate(-50%, -50%); z-index: 180; pointer-events: none; text-align: center; width: 92%; max-width: 440px; }
+  .go-banner-card { background: linear-gradient(135deg, rgba(140, 12, 12, 0.96) 0%, rgba(25, 8, 8, 0.96) 100%); border: 3px solid #FFD54F; border-radius: 18px; padding: 16px 20px; box-shadow: 0 0 35px rgba(255, 193, 7, 0.85); animation: goPopIn 0.45s ease forwards; }
+  .go-emblem { font-size: 44px; line-height: 1.1; }
+  .go-count-title { font-size: 28px; font-weight: 900; color: #FFD54F; margin: 4px 0; }
+  .go-subtitle { font-size: 16px; font-weight: 800; color: #FFFFFF; }
+  .go-actor-tag { display: inline-block; margin-top: 6px; background: rgba(255, 213, 79, 0.22); border: 1px solid #FFD54F; color: #FFF9C4; font-size: 12px; font-weight: bold; padding: 2px 10px; border-radius: 20px; }
+  @keyframes goPopIn { 0% { transform: scale(0.35); opacity: 0; } 70% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+
+  #my-hand-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; max-width: 420px; margin: 10px auto 0 auto; }
+  .hand-wrap { position: relative; width: 100%; }
+  .hand-card { width: 100%; aspect-ratio: 2 / 3; border-radius: 6px; transition: transform 0.12s ease; cursor: pointer; box-shadow: 0 3px 6px rgba(0,0,0,0.5); display: block; }
+  .hand-card.playable { border: 2px solid #FFD54F; }
+  .hand-card.playable:active, .hand-card.playable:hover { transform: translateY(-7px) scale(1.05); border-color: #FF5252; }
+  .hand-card.matched-rec { border: 2.5px solid #00E676; box-shadow: 0 0 12px rgba(0, 230, 118, 0.85); transform: translateY(-4px); }
+  .hand-card.disabled { border: 1px solid #444; opacity: 0.72; cursor: default; }
+  .rec-badge { position: absolute; top: -8px; left: 50%; transform: translateX(-50%); background: #00C853; color: #000; font-size: 10px; font-weight: 900; padding: 1px 5px; border-radius: 4px; border: 1px solid #FFF; white-space: nowrap; z-index: 5; pointer-events: none; }
+
+  .jokbo-floating { display: none; position: fixed; top: 52px; right: 12px; width: 310px; max-width: calc(100vw - 24px); max-height: 62vh; overflow-y: auto; background: rgba(12, 34, 20, 0.93); backdrop-filter: blur(6px); border: 2px solid #FFD54F; border-radius: 12px; padding: 12px 14px; z-index: 150; font-size: 12px; line-height: 1.5; }
+  .jokbo-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255, 213, 79, 0.35); padding-bottom: 6px; margin-bottom: 8px; font-size: 14px; font-weight: bold; color: #FFD54F; }
+  .jokbo-sec { margin-bottom: 8px; padding-bottom: 6px; border-bottom: 1px dashed rgba(255, 255, 255, 0.15); }
+  .jokbo-title { font-weight: bold; color: #81C784; margin-bottom: 3px; }
+  .jokbo-row { display: flex; justify-content: space-between; color: #F1F8E9; }
+  .jokbo-pt { color: #FFD54F; font-weight: bold; }
+
+  .chat-badge { position: absolute; top: -6px; right: -6px; background: #FF1744; color: #FFFFFF; font-size: 10px; font-weight: 900; padding: 1px 5px; border-radius: 10px; border: 1.5px solid #FFFFFF; display: none; }
+  .chat-floating { display: none; position: fixed; top: 52px; left: 12px; width: 315px; max-width: calc(100vw - 24px); background: rgba(10, 28, 18, 0.90); backdrop-filter: blur(6px); border: 2px solid #4CAF50; border-radius: 12px; padding: 10px; z-index: 155; font-size: 12.5px; }
+  .chat-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255, 255, 255, 0.18); padding-bottom: 6px; margin-bottom: 6px; font-weight: bold; color: #A5D6A7; }
+  .chat-log { height: 150px; overflow-y: auto; padding: 4px 2px; display: flex; flex-direction: column; gap: 5px; user-select: text; }
+  .chat-msg { padding: 5px 8px; border-radius: 8px; max-width: 86%; word-break: break-word; line-height: 1.35; }
+  .chat-msg.mine { align-self: flex-end; background: rgba(255, 213, 79, 0.22); border: 1px solid rgba(255, 213, 79, 0.55); color: #FFF9C4; }
+  .chat-msg.other { align-self: flex-start; background: rgba(255, 255, 255, 0.10); border: 1px solid rgba(255, 255, 255, 0.18); color: #FFFFFF; }
+  .chat-sender { font-size: 10px; font-weight: bold; color: #81C784; margin-bottom: 1px; }
+  .quick-chats { display: flex; gap: 4px; overflow-x: auto; padding: 5px 0; }
+  .qchat-chip { background: rgba(255, 255, 255, 0.12); color: #E8F5E9; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 12px; padding: 3px 8px; font-size: 11px; white-space: nowrap; cursor: pointer; }
+  .chat-input-row { display: flex; gap: 5px; margin-top: 4px; }
+  .chat-input-row input { margin: 0; padding: 7px 9px; font-size: 13px; }
+
+  .modal-backdrop { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.82); z-index: 200; justify-content: center; align-items: center; padding: 12px; }
+  .modal-card { background: #143D22; border: 3px solid #FFD54F; border-radius: 16px; padding: 18px; width: 100%; max-width: 400px; text-align: center; }
+  .modal-options { display: flex; justify-content: center; gap: 16px; margin-top: 14px; }
+  .modal-opt-btn { background: none; border: 2.5px solid #FFD54F; border-radius: 8px; padding: 4px; cursor: pointer; }
+  .modal-opt-btn img { width: 80px; height: 120px; border-radius: 5px; display: block; }
+  .res-table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13px; background: rgba(0,0,0,0.3); }
+  .res-table th, .res-table td { padding: 8px 6px; border-bottom: 1px solid rgba(255,255,255,0.12); text-align: center; }
+  .res-table th { background: rgba(255,213,79,0.18); color: #FFD54F; }
+  .money-plus { color: #69F0AE; font-weight: bold; }
+  .money-minus { color: #FF8A80; font-weight: bold; }
+  .vote-box { background: rgba(0,0,0,0.35); border-radius: 10px; padding: 10px; margin: 10px 0 14px 0; text-align: left; font-size: 13px; }
+  .vote-row { display: flex; justify-content: space-between; align-items: center; padding: 4px 2px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <!-- 1. 맞고 & 고스톱 로비 -->
+  <div id="screen-lobby" class="screen active">
+    <div class="panel" style="display:flex; justify-content:space-between; align-items:center;">
+      <div>
+        <div style="font-size:16px; font-weight:bold;">🎴 맞고 & 고스톱 로비</div>
+        <div style="font-size:13px; color:#FFD54F; margin-top:4px;" id="lobby-stat-line"></div>
+      </div>
+      <button class="btn-secondary btn-sm" onclick="location.href='/'">🏠 홈으로</button>
+    </div>
+
+    <div id="invite-area"></div>
+
+    <div class="panel">
+      <h3>🏠 맞고 / 고스톱 방 만들기</h3>
+      <div class="option-group" id="mode-options">
+        <div class="opt-chip selected" data-val="맞고" onclick="selectOption('mode-options', this)">🔥 2인 맞고<br><small>(7점 스톱)</small></div>
+        <div class="opt-chip" data-val="고스톱" onclick="selectOption('mode-options', this)">🎴 3인 고스톱<br><small>(3점 스톱)</small></div>
+      </div>
+      <div class="option-group" id="point-options">
+        <div class="opt-chip selected" data-val="500" onclick="selectOption('point-options', this)">점당 500원</div>
+        <div class="opt-chip" data-val="1000" onclick="selectOption('point-options', this)">점당 1,000원</div>
+        <div class="opt-chip" data-val="5000" onclick="selectOption('point-options', this)">점당 5,000원</div>
+      </div>
+      <button class="btn-primary" onclick="createRoom()">방 생성하기</button>
+    </div>
+
+    <div class="panel">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <h3 style="margin:0;">🚪 방 참여 및 관람하기</h3>
+        <button class="btn-secondary btn-sm" onclick="refreshLobbyData()">🔄 새로고침</button>
+      </div>
+      <div style="display:flex; gap:8px; margin-bottom:12px;">
+        <input type="text" id="join-room-code" placeholder="방 코드 6자리 직접 입력" style="margin:0; text-transform:uppercase;">
+        <button class="btn-secondary" style="white-space:nowrap;" onclick="joinRoomByInput()">코드 입장</button>
+      </div>
+      <div id="lobby-rooms-list" style="border-top:1px solid rgba(255,255,255,0.15); padding-top:8px;">불러오는 중...</div>
+    </div>
+
+    <div class="panel">
+      <h3>👥 친구 목록</h3>
+      <div style="display:flex; gap:8px; margin-bottom:10px;">
+        <input type="text" id="friend-search-input" placeholder="추가할 친구 아이디 입력" style="margin:0;">
+        <button class="btn-secondary" style="white-space:nowrap;" onclick="addFriend()">추가</button>
+      </div>
+      <div id="friend-add-msg" style="font-size:12px; color:#FFD54F; margin-bottom:8px;"></div>
+      <div id="lobby-friends">불러오는 중...</div>
+    </div>
+  </div>
+
+  <!-- 2. 대기실 / 게임방 / 관전방 -->
+  <div id="screen-room" class="screen">
+    <div class="room-topbar">
+      <div style="font-size:14px; font-weight:bold; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;" id="room-header-title">🎴 게임방</div>
+      <div style="display:flex; gap:5px; flex-shrink:0;">
+        <button id="btn-chat-toggle" class="btn-secondary btn-sm" style="position:relative; background:#00695C;" onclick="toggleChatPopup()">
+          💬 채팅 <span id="chat-unread-badge" class="chat-badge">0</span>
+        </button>
+        <button id="btn-sound-toggle" class="btn-secondary btn-sm" style="background:#37474F;" onclick="toggleSound()">🔊 소리</button>
+        <button id="btn-jokbo-toggle" class="btn-secondary btn-sm" style="background:#1565C0;" onclick="toggleJokboPopup()">📜 족보</button>
+        <button class="btn-danger btn-sm" onclick="leaveRoom()">🚪 나가기</button>
+      </div>
+    </div>
+
+    <div id="spectator-banner" class="spectator-banner">
+      <span id="spectator-status-txt">👁️ 관전 모드로 시청 중입니다.</span>
+      <button id="btn-join-seat" class="btn-primary btn-sm" style="width:auto; display:none;" onclick="sendWsAction('join_seat')">🙋‍♂️ 빈자리 참여하기</button>
+    </div>
+
+    <div id="go-announcer-overlay"></div>
+
+    <div id="chat-popup" class="chat-floating">
+      <div class="chat-header">
+        <span>💬 실시간 대화창</span>
+        <button class="btn-danger btn-sm" style="padding:2px 8px;" onclick="toggleChatPopup()">✕</button>
+      </div>
+      <div id="chat-log" class="chat-log"></div>
+      <div class="quick-chats">
+        <span class="qchat-chip" onclick="sendQuickChat('😂 ㅋㅋㅋ')">😂 ㅋㅋㅋ</span>
+        <span class="qchat-chip" onclick="sendQuickChat('🔥 가즈아!')">🔥 가즈아!</span>
+        <span class="qchat-chip" onclick="sendQuickChat('😱 헉!')">😱 헉!</span>
+        <span class="qchat-chip" onclick="sendQuickChat('👏 나이스!')">👏 나이스!</span>
+        <span class="qchat-chip" onclick="sendQuickChat('😭 아깝다!')">😭 아깝다!</span>
+      </div>
+      <div class="chat-input-row">
+        <input type="text" id="chat-input" placeholder="메시지 입력..." maxlength="120" onkeydown="if(event.key==='Enter') sendChatMessage()">
+        <button class="btn-primary btn-sm" style="width:auto;" onclick="sendChatMessage()">전송</button>
+      </div>
+    </div>
+
+    <div id="jokbo-popup" class="jokbo-floating">
+      <div class="jokbo-header">
+        <span>📜 고스톱 & 맞고 점수 족보</span>
+        <button class="btn-danger btn-sm" style="padding:2px 8px;" onclick="toggleJokboPopup()">✕</button>
+      </div>
+      <div class="jokbo-sec">
+        <div class="jokbo-title">🌟 광 (光) 점수</div>
+        <div class="jokbo-row"><span>비광 포함 3광 / 제외 3광</span><span class="jokbo-pt">2점 / 3점</span></div>
+        <div class="jokbo-row"><span>4광 / 5광(오광)</span><span class="jokbo-pt">4점 / 15점</span></div>
+      </div>
+      <div class="jokbo-sec">
+        <div class="jokbo-title">🎀 띠 (5장부터 1점, 추가 +1점)</div>
+        <div class="jokbo-row"><span>홍단(1·2·3) / 청단(6·9·10) / 초단(4·5·7)</span><span class="jokbo-pt">각 +3점</span></div>
+      </div>
+      <div class="jokbo-sec">
+        <div class="jokbo-title">🦅 열끗 (5장부터 1점, 추가 +1점)</div>
+        <div class="jokbo-row"><span>고도리 (2·4·8월 새 3마리)</span><span class="jokbo-pt">+5점</span></div>
+        <div class="jokbo-row"><span>멍따 (열끗 7장 이상)</span><span class="jokbo-pt">최종 ×2배</span></div>
+      </div>
+      <div class="jokbo-sec">
+        <div class="jokbo-title">🍂 피 & 배수</div>
+        <div class="jokbo-row"><span>피 10장부터 1점 (초과당 +1점)</span><span class="jokbo-pt">쌍피2 / 쓰리피3</span></div>
+        <div class="jokbo-row"><span>1·2고 (+1·+2점) / 3·4·5고</span><span class="jokbo-pt">×2 / ×4 / ×8배</span></div>
+        <div class="jokbo-row"><span>광박 / 피박</span><span class="jokbo-pt">각 ×2배</span></div>
+      </div>
+    </div>
+
+    <div id="waiting-view" class="panel">
+      <h3 id="wait-status-text">참여 인원 확인 중...</h3>
+      <div id="wait-players-list" style="margin-bottom:14px; font-size:14px;"></div>
+      <div id="wait-start-section" style="margin-bottom:14px;"></div>
+      <div id="wait-invite-section"></div>
+    </div>
+
+    <div id="playing-view" style="display:none;">
+      <div id="turn-banner"></div>
+      <div id="gostop-bar">
+        <div id="gostop-text" style="font-weight:bold; font-size:14px;"></div>
+        <div class="gs-btns">
+          <button class="btn-go" onclick="sendWsAction('go')">🔥 고 (GO!)</button>
+          <button class="btn-stop" onclick="sendWsAction('stop')">🛑 스톱 (STOP)</button>
+        </div>
+      </div>
+      <div id="zone-opponent"></div>
+      <div id="center-mat">
+        <div class="mat-top"><span>🌿 바닥 장판</span><span class="deck-badge" id="deck-count"></span></div>
+        <div id="action-stage"></div>
+        <div id="board-cards"></div>
+      </div>
+      <div id="zone-my-captured"></div>
+      <div id="my-hand-section">
+        <div style="font-size:13px; font-weight:bold; color:#E8F5E9; margin-top:4px;">🃏 내 손패 (바닥 일치 패 앞쪽 추천 정렬 · 터치해서 내기)</div>
+        <div id="my-hand-grid"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="choice-modal" class="modal-backdrop">
+  <div class="modal-card">
+    <div style="font-size:16px; font-weight:bold; color:#FFD54F;">🎯 가져올 패 선택</div>
+    <div style="font-size:12px; color:#E8F5E9; margin-top:4px;">바닥에 같은 월 패가 2장 있습니다. 터치하세요!</div>
+    <div class="modal-options" id="modal-options"></div>
+  </div>
+</div>
+
+<div id="result-modal" class="modal-backdrop">
+  <div class="modal-card">
+    <div id="res-title" style="font-size:20px; font-weight:900; color:#FFD54F;">🏆 게임 종료</div>
+    <div id="res-summary" style="font-size:12px; color:#C8E6C9; margin-top:5px;"></div>
+    <table class="res-table">
+      <thead><tr><th>플레이어</th><th>점수</th><th>정산 금액</th><th>현재 잔액</th></tr></thead>
+      <tbody id="res-tbody"></tbody>
+    </table>
+    <div class="vote-box">
+      <div style="font-size:12px; font-weight:bold; color:#FFD54F; margin-bottom:6px;">📢 참여자 선택 현황</div>
+      <div id="res-votes-list"></div>
+    </div>
+    <div style="display:flex; gap:10px;">
+      <button id="btn-rematch" class="btn-primary" style="flex:1.4;" onclick="voteRematch()">🔄 다시 하기</button>
+      <button class="btn-danger" style="flex:1;" onclick="leaveRoom()">🚪 나가기</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const currentUser = localStorage.getItem("gostop_uid");
+  if (!currentUser) location.href = "/";
+
+  let soundEnabled = true, audioCtx = null;
+  let prevInviteRoomId = null, prevRoomStatus = null, prevGoCounts = {}, goBannerTimer = null;
+  let isChatOpen = false, unreadChatCount = 0, lastSeenChatId = null;
+  let currentRoom = null, ws = null, lobbyTimer = null, lastRenderedActionTs = 0, playLock = false;
+
+  function initAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+  }
+  document.addEventListener("pointerdown", initAudio, { once: false });
+
+  function toggleSound() {
+    soundEnabled = !soundEnabled;
+    const btn = document.getElementById("btn-sound-toggle");
+    btn.innerText = soundEnabled ? "🔊 소리" : "🔇 음소거";
+    btn.style.background = soundEnabled ? "#37474F" : "#616161";
+    if (!soundEnabled && "speechSynthesis" in window) window.speechSynthesis.cancel();
+  }
+
+  function playTone(freq, type, duration, delay = 0, vol = 0.22, slideTo = null) {
+    if (!soundEnabled) return;
+    initAudio(); if (!audioCtx) return;
+    const now = audioCtx.currentTime + delay;
+    const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+    osc.type = type; osc.frequency.setValueAtTime(freq, now);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(vol, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(now); osc.stop(now + duration + 0.02);
+  }
+
+  function playNoiseSnap(duration = 0.065, vol = 0.38, filterFreq = 1600) {
+    if (!soundEnabled) return;
+    initAudio(); if (!audioCtx) return;
+    const len = Math.floor(audioCtx.sampleRate * duration);
+    const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.25));
+    const noise = audioCtx.createBufferSource(); noise.buffer = buf;
+    const filter = audioCtx.createBiquadFilter(); filter.type = "bandpass"; filter.frequency.value = filterFreq;
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+    noise.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination);
+    noise.start();
+  }
+
+  function playSfx(kind) {
+    if (!soundEnabled) return;
+    initAudio();
+    if (kind === "invite") { playTone(659.25, "sine", 0.22, 0, 0.25); playTone(523.25, "sine", 0.38, 0.18, 0.25); }
+    else if (kind === "join") { playTone(440, "triangle", 0.14, 0, 0.2); playTone(659.25, "triangle", 0.24, 0.12, 0.22); }
+    else if (kind === "start") { playTone(523.25, "triangle", 0.13, 0, 0.24); playTone(783.99, "triangle", 0.13, 0.15, 0.24); playTone(1046.5, "triangle", 0.32, 0.28, 0.28); }
+    else if (kind === "end_win") { playTone(523.25, "triangle", 0.15, 0, 0.25); playTone(783.99, "triangle", 0.15, 0.15, 0.25); playTone(1046.5, "sine", 0.45, 0.3, 0.3); }
+    else if (kind === "end_draw") { playTone(440, "sine", 0.2, 0, 0.2); playTone(392, "sine", 0.35, 0.18, 0.2); }
+    else if (kind === "match") { playNoiseSnap(); playTone(220, "sine", 0.07, 0, 0.3, 90); playTone(880, "sine", 0.16, 0.05, 0.18); }
+    else if (kind === "chat") { playTone(880, "sine", 0.09, 0, 0.14); playTone(1174.66, "sine", 0.14, 0.07, 0.14); }
+  }
+
+  function triggerGoAnnouncement(actorUid, goNum) {
+    const map = {
+      1: { e: "🔥", t: "1고!", s: "승부의 시작!", v: "1고!" },
+      2: { e: "🔥🔥", t: "2고!", s: "기세를 올립니다!", v: "2고!" },
+      3: { e: "⚔️🔥", t: "3고!", s: "학살 중입니다!", v: "3고! 학살 중입니다!" },
+      4: { e: "💥🔥", t: "4고!", s: "미쳐 날뛰고 있습니다!", v: "4고! 미쳐 날뛰고 있습니다!" },
+      5: { e: "⚡👑", t: "5고!", s: "도저히 막을 수 없습니다!", v: "5고! 도저히 막을 수 없습니다!" },
+      6: { e: "🌪️👑", t: "6고!", s: "지배하고 있습니다!", v: "6고! 지배하고 있습니다!" },
+      7: { e: "🐉👑", t: "7고!", s: "전설의 출현!", v: "7고! 전설의 출현!" }
+    };
+    const info = map[goNum] || { e: "🏆👑", t: `${goNum}고!`, s: "전설적입니다!", v: `${goNum}고! 전설적입니다!` };
+    const overlay = document.getElementById("go-announcer-overlay");
+    overlay.innerHTML = `<div class="go-banner-card"><div class="go-emblem">${info.e}</div><div class="go-count-title">${info.t}</div><div class="go-subtitle">${info.s}</div><div class="go-actor-tag">👤 ${actorUid}님의 외침</div></div>`;
+    overlay.style.display = "block";
+    if (goBannerTimer) clearTimeout(goBannerTimer);
+    goBannerTimer = setTimeout(() => { overlay.style.display = "none"; }, 2400);
+
+    if (!soundEnabled) return;
+    playTone(110, "sawtooth", 0.35, 0, 0.25, 55);
+    playTone(440, "triangle", 0.22, 0.1, 0.24);
+    playTone(587.33, "triangle", 0.38, 0.2, 0.26);
+    if ("speechSynthesis" in window) {
+      try {
+        window.speechSynthesis.cancel();
+        const u = new SpeechSynthesisUtterance(info.v);
+        u.lang = "ko-KR"; u.rate = 0.96; u.pitch = 0.85;
+        window.speechSynthesis.speak(u);
+      } catch (e) {}
+    }
+  }
+
+  function toggleChatPopup() {
+    const pop = document.getElementById("chat-popup");
+    isChatOpen = (pop.style.display !== "block");
+    pop.style.display = isChatOpen ? "block" : "none";
+    if (isChatOpen) { unreadChatCount = 0; updateChatBadge(); }
+  }
+  function updateChatBadge() {
+    const b = document.getElementById("chat-unread-badge");
+    b.style.display = (unreadChatCount > 0 && !isChatOpen) ? "inline-block" : "none";
+    b.innerText = unreadChatCount > 9 ? "9+" : String(unreadChatCount);
+  }
+  function escapeHtml(s) { return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+  function renderRoomChat(msgs) {
+    const list = msgs || [], log = document.getElementById("chat-log");
+    if (list.length > 0) {
+      const last = list[list.length - 1];
+      if (last.id !== lastSeenChatId) {
+        if (lastSeenChatId !== null && last.raw_uid !== currentUser) {
+          playSfx("chat");
+          if (!isChatOpen) { unreadChatCount++; updateChatBadge(); }
+        }
+        lastSeenChatId = last.id;
+      }
+    }
+    log.innerHTML = list.length ? list.map(m => {
+      const mine = (m.raw_uid === currentUser);
+      return `<div class="chat-msg ${mine ? 'mine' : 'other'}">${mine ? '' : `<div class="chat-sender">${escapeHtml(m.sender)}</div>`}<div>${escapeHtml(m.text)}</div></div>`;
+    }).join("") : `<div style="color:#888; font-size:11px; text-align:center;">대화가 아직 없습니다.</div>`;
+    if (isChatOpen) log.scrollTop = log.scrollHeight;
+  }
+  function sendChatMessage() {
+    const inp = document.getElementById("chat-input");
+    if (inp.value.trim() && ws && ws.readyState === WebSocket.OPEN) {
+      ws.send(JSON.stringify({ action: "chat", text: inp.value.trim() }));
+      inp.value = "";
+    }
+  }
+  function sendQuickChat(t) { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ action: "chat", text: t })); }
+  function toggleJokboPopup() { const p = document.getElementById("jokbo-popup"); p.style.display = (p.style.display === "block") ? "none" : "block"; }
+  function selectOption(g, el) { document.querySelectorAll(`#${g} .opt-chip`).forEach(c => c.classList.remove("selected")); el.classList.add("selected"); }
+
+  window.onload = () => {
+    const autoRoom = sessionStorage.getItem("auto_join_room");
+    if (autoRoom) {
+      sessionStorage.removeItem("auto_join_room");
+      joinRoom(autoRoom);
+    } else {
+      enterLobby();
+    }
+  };
+
+  function enterLobby() {
+    document.getElementById("screen-room").classList.remove("active");
+    document.getElementById("screen-lobby").classList.add("active");
+    document.getElementById("result-modal").style.display = "none";
+    refreshLobbyData();
+    if (lobbyTimer) clearInterval(lobbyTimer);
+    lobbyTimer = setInterval(refreshLobbyData, 5000);
+  }
+
+  async function refreshLobbyData() {
+    if (currentRoom) return;
+    try {
+      const res = await fetch(`/api/lobby/${encodeURIComponent(currentUser)}`);
+      if (!res.ok) { location.href = "/"; return; }
+      const data = await res.json();
+      document.getElementById("lobby-stat-line").innerHTML = `🙋‍♂️ <b>${currentUser}</b>님 · 💰 보유 머니: <b>${data.money.toLocaleString()}원</b>`;
+
+      const invArea = document.getElementById("invite-area");
+      if (data.invite && (data.invite.game_type || "gostop") === "gostop") {
+        const inv = data.invite;
+        if (prevInviteRoomId !== inv.room_id) { prevInviteRoomId = inv.room_id; playSfx("invite"); }
+        invArea.innerHTML = `<div class="invite-banner"><div style="margin-bottom:8px;">📩 <b>${inv.from}</b>님이 <b>[${inv.mode}]</b> 방(<code>${inv.room_id}</code>)에 초대했습니다!</div><div style="display:flex; gap:8px;"><button class="btn-primary" style="flex:1;" onclick="joinRoom('${inv.room_id}')">수락 및 입장</button><button class="btn-danger" onclick="declineInvite()">거절</button></div></div>`;
+      } else { prevInviteRoomId = null; invArea.innerHTML = ""; }
+
+      const roomsDiv = document.getElementById("lobby-rooms-list");
+      const rooms = (data.rooms || []).filter(r => (r.game_type || "gostop") === "gostop");
+      roomsDiv.innerHTML = rooms.length ? rooms.map(r => {
+        const canJoin = (r.status === "waiting") && (r.curr_players < r.max_players);
+        const btn = canJoin
+          ? `<button class="btn-primary btn-sm" style="width:auto;" onclick="joinRoom('${r.room_id}')">입장하기</button>`
+          : `<button class="btn-spectate btn-sm" onclick="spectateRoom('${r.room_id}')">👁️ 관람하기</button>`;
+        const spec = r.spectator_count > 0 ? ` · 👁️${r.spectator_count}` : "";
+        return `<div class="room-list-row"><div><div>${canJoin ? '<span class="room-badge-wait">🟢 대기중</span>' : '<span class="room-badge-play">🔥 진행중</span>'} <b>[${r.mode}] ${r.room_id}</b> · 점당 ${r.point.toLocaleString()}원</div><div style="font-size:12px; color:#C8E6C9;">방장: ${r.host} · <b>${r.curr_players}/${r.max_players}명</b> (${r.players.join(", ")})${spec}</div></div><div>${btn}</div></div>`;
+      }).join("") : `<div style="color:#aaa; font-size:13px;">현재 개설된 방이 없습니다.</div>`;
+
+      const fDiv = document.getElementById("lobby-friends");
+      fDiv.innerHTML = data.friends.length ? data.friends.map(f => `<div class="friend-row"><span>${f.online ? "🟢" : "⚪"} <b>${f.uid}</b></span><span style="color:${f.online ? '#A5D6A7' : '#888'}; font-size:12px;">${f.online ? "접속중" : "오프라인"}</span></div>`).join("") : `<div style="color:#aaa; font-size:13px;">등록된 친구가 없습니다.</div>`;
+    } catch (e) {}
+  }
+
+  async function addFriend() {
+    const inp = document.getElementById("friend-search-input"), msg = document.getElementById("friend-add-msg");
+    if (!inp.value.trim()) return;
+    const res = await fetch("/api/friends/add", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ uid: currentUser, target_uid: inp.value.trim() }) });
+    const data = await res.json();
+    msg.innerText = res.ok ? `✅ '${data.added}'님 추가 완료!` : `⚠️ ${data.detail}`;
+    if (res.ok) { inp.value = ""; refreshLobbyData(); }
+  }
+  async function declineInvite() { await fetch(`/api/invite/decline/${encodeURIComponent(currentUser)}`, { method: "POST" }); refreshLobbyData(); }
+
+  async function createRoom() {
+    const mode = document.querySelector("#mode-options .opt-chip.selected").dataset.val;
+    const point = parseInt(document.querySelector("#point-options .opt-chip.selected").dataset.val);
+    const res = await fetch("/api/rooms/create", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ uid: currentUser, game_type: "gostop", mode, point, max_players: mode === "맞고" ? 2 : 3 }) });
+    const data = await res.json();
+    if (res.ok) connectToRoom(data.room_id);
+  }
+  function joinRoomByInput() { const c = document.getElementById("join-room-code").value.trim().toUpperCase(); if (c) joinRoom(c); }
+  async function joinRoom(roomId) {
+    const res = await fetch("/api/rooms/join", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ uid: currentUser, room_id: roomId }) });
+    const data = await res.json();
+    if (res.ok) connectToRoom(data.room_id); else alert(data.detail || "입장 실패");
+  }
+  async function spectateRoom(roomId) {
+    const res = await fetch("/api/rooms/spectate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ uid: currentUser, room_id: roomId }) });
+    const data = await res.json();
+    if (res.ok) connectToRoom(data.room_id); else alert(data.detail || "관람 실패");
+  }
+
+  function connectToRoom(roomId) {
+    currentRoom = roomId; prevRoomStatus = null; prevGoCounts = {};
+    if (lobbyTimer) clearInterval(lobbyTimer);
+    document.getElementById("screen-lobby").classList.remove("active");
+    document.getElementById("screen-room").classList.add("active");
+
+    const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+    ws = new WebSocket(`${proto}//${window.location.host}/ws/${roomId}/${encodeURIComponent(currentUser)}`);
+    ws.onopen = () => playSfx("join");
+    ws.onmessage = (e) => {
+      const msg = JSON.parse(e.data);
+      if (msg.type === "room_closed") { alert("방장이 퇴장하여 방이 종료되었습니다."); cleanupAndLobby(); }
+      else if (msg.type === "state") renderRoomState(msg.data);
+    };
+    ws.onclose = () => { if (currentRoom) cleanupAndLobby(); };
+  }
+  function leaveRoom() { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ action: "leave" })); cleanupAndLobby(); }
+  function cleanupAndLobby() {
+    currentRoom = null; isChatOpen = false;
+    document.getElementById("chat-popup").style.display = "none";
+    document.getElementById("jokbo-popup").style.display = "none";
+    if (ws) { try { ws.close(); } catch(e) {} ws = null; }
+    enterLobby();
+  }
+  function sendWsAction(action, card = null) { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ action, card })); }
+  function voteRematch() { const b = document.getElementById("btn-rematch"); b.disabled = true; b.innerText = "✅ 다시 하기 선택 완료!"; sendWsAction("rematch"); }
+
+  function renderRoomState(state) {
+    const isSpec = Boolean(state.is_spectator), specs = state.spectators || [];
+    document.getElementById("room-header-title").innerText = `🎴 [${state.mode}] ${state.room_id} (${state.point.toLocaleString()}원)${specs.length ? ` · 👁️${specs.length}` : ''}`;
+
+    const sb = document.getElementById("spectator-banner"), jb = document.getElementById("btn-join-seat");
+    if (isSpec) {
+      sb.style.display = "flex";
+      const openSeat = (state.status === "waiting") && (state.players.length < state.max_players);
+      document.getElementById("spectator-status-txt").innerText = openSeat ? "🟢 빈자리가 생겼습니다! 참여할 수 있습니다." : `👁️ 관전 모드로 시청 중입니다.`;
+      jb.style.display = openSeat ? "inline-block" : "none";
+    } else { sb.style.display = "none"; }
+
+    renderRoomChat(state.chat_messages);
+
+    if (prevRoomStatus !== state.status) {
+      if (state.status === "playing") { prevGoCounts = {}; playSfx("start"); }
+      else if (state.status === "finished" && state.last_result) playSfx(state.last_result.is_draw ? "end_draw" : "end_win");
+      prevRoomStatus = state.status;
+    }
+
+    if (state.status === "waiting") {
+      document.getElementById("waiting-view").style.display = "block";
+      document.getElementById("playing-view").style.display = "none";
+      document.getElementById("result-modal").style.display = "none";
+      renderWaiting(state);
+    } else {
+      document.getElementById("waiting-view").style.display = "none";
+      document.getElementById("playing-view").style.display = "block";
+      if (state.game) renderGameTable(state.mode, state.game);
+      if (state.status === "finished" && state.last_result) renderResultModal(state);
+      else document.getElementById("result-modal").style.display = "none";
+    }
+  }
+
+  async function renderWaiting(state) {
+    const curr = state.players.length, max = state.max_players, needed = max - curr;
+    document.getElementById("wait-status-text").innerText = `👥 참여 인원 (${curr}/${max}명)`;
+    document.getElementById("wait-players-list").innerHTML = `참여자: <b>${state.players.join(", ")}</b> (방장: <b>${state.host}</b>)`;
+    const sSec = document.getElementById("wait-start-section"), iSec = document.getElementById("wait-invite-section");
+
+    if (state.is_spectator) {
+      sSec.innerHTML = needed > 0 ? `<button class="btn-primary" onclick="sendWsAction('join_seat')">🙋‍♂️ 빈자리 참여하기</button>` : `<div style="color:#81D4FA;">👁️ 관전 대기 중...</div>`;
+      iSec.innerHTML = ""; return;
+    }
+    if (needed > 0) {
+      sSec.innerHTML = state.host === currentUser ? `<button class="btn-primary" style="background:#81C784; color:#0B2412;" onclick="sendWsAction('fill_ai_and_start')">🤖 컴퓨터 ${needed}명 추가하고 바로 시작</button>` : `<div style="color:#FFD54F;">플레이어 대기 중...</div>`;
+      const res = await fetch(`/api/lobby/${encodeURIComponent(currentUser)}`);
+      if (res.ok) {
+        const ld = await res.json();
+        const online = (ld.friends || []).filter(f => f.online && !state.players.includes(f.uid));
+        iSec.innerHTML = online.length ? `<h4>📨 친구 초대</h4>` + online.map(f => `<div class="friend-row"><span>🟢 <b>${f.uid}</b></span><button class="btn-secondary btn-sm" onclick="sendInvite('${f.uid}')">초대</button></div>`).join("") : "";
+      }
+    } else {
+      iSec.innerHTML = `<div style="color:#A5D6A7; font-weight:bold;">✅ 정원이 모두 모였습니다!</div>`;
+      sSec.innerHTML = state.host === currentUser ? `<button class="btn-primary" onclick="sendWsAction('start')">🔥 게임 시작!</button>` : `<div style="color:#FFD54F;">방장의 시작을 기다리는 중...</div>`;
+    }
+  }
+  async function sendInvite(t) { await fetch("/api/invite", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ from_uid: currentUser, to_uid: t, room_id: currentRoom }) }); alert(`${t}님에게 초대를 보냈습니다!`); }
+
+  function buildCapturedHtml(g, pid, label, isTurn, showBacks, hCnt) {
+    const cap = g.captured[pid] || {}, sc = g.scores[pid] || 0, go = g.goCount[pid] || 0;
+    let backs = "";
+    if (showBacks && hCnt > 0) {
+      for (let i = 0; i < hCnt; i++) backs += `<span class="back-mini"></span>`;
+      backs = `<div class="hand-backs">남은 패: ${backs} (${hCnt}장)</div>`;
+    }
+    const cols = [["광","광"],["띠","띠"],["끗","열끗"],["피","피"]].map(([l, k]) => {
+      const arr = cap[k] || [];
+      const imgs = arr.length ? arr.map((c, i) => `<img src="/cards/${c}.png" style="margin-left:${i>0?'-14px':'0'};">`).join("") : `<span style="color:rgba(255,255,255,0.3); font-size:11px;">-</span>`;
+      return `<div class="cap-col"><div class="cap-label">${l} (${arr.length})</div><div class="cap-cards">${imgs}</div></div>`;
+    }).join("");
+    return `<div class="player-box ${isTurn?'active-turn':''}"><div class="p-header"><span>${label} | ${sc}점${go>0?` (${go}고)`:''}</span>${isTurn?'<span class="turn-pill">차례</span>':''}</div>${backs}<div class="cap-grid">${cols}</div></div>`;
+  }
+
+  function renderGameTable(mode, g) {
+    playLock = false;
+    const isSpec = Boolean(g.isSpectator);
+    if (g.goCount) {
+      for (const [p, c] of Object.entries(g.goCount)) {
+        if (c > (prevGoCounts[p] ?? 0) && c >= 1) triggerGoAnnouncement(p, c);
+        prevGoCounts[p] = c;
+      }
+    }
+    const banner = document.getElementById("turn-banner");
+    banner.className = (!isSpec && g.isMyTurn) ? "turn-me" : "turn-opp";
+    banner.innerText = isSpec ? `👁️ 관전 중 · ${g.currentTurn}님의 차례 (스톱: ${g.stopTarget}점)` : (g.isMyTurn ? `👉 당신의 차례입니다! (스톱: ${g.stopTarget}점)` : `⏳ ${g.currentTurn}님의 차례입니다...`);
+
+    const gsBar = document.getElementById("gostop-bar");
+    gsBar.style.display = (!isSpec && g.canGoStop) ? "block" : "none";
+    if (!isSpec && g.canGoStop) document.getElementById("gostop-text").innerText = `🎉 현재 ${g.scores[g.uid]}점! 고 또는 스톱을 선택하세요!`;
+
+    const oppZone = document.getElementById("zone-opponent"), myCap = document.getElementById("zone-my-captured"), handSec = document.getElementById("my-hand-section");
+    if (isSpec) {
+      myCap.innerHTML = ""; handSec.style.display = "none";
+      const html = g.players.map(p => buildCapturedHtml(g, p, `👤 ${p}`, g.currentTurn === p, true, g.oppHandCounts[p])).join("");
+      oppZone.innerHTML = g.players.length === 2 ? html : `<div class="opp-grid-3p">${html}</div>`;
+    } else {
+      handSec.style.display = "block";
+      if (mode === "맞고" || g.opponents.length === 1) {
+        const o = g.opponents[0]; oppZone.innerHTML = buildCapturedHtml(g, o, `👤 상대: ${o}`, g.currentTurn === o, true, g.oppHandCounts[o]);
+      } else {
+        const l = g.opponents[0], r = g.opponents[1];
+        oppZone.innerHTML = `<div class="opp-grid-3p">${buildCapturedHtml(g, l, `👈 ${l}`, g.currentTurn === l, true, g.oppHandCounts[l])}${buildCapturedHtml(g, r, `👉 ${r}`, g.currentTurn === r, true, g.oppHandCounts[r])}</div>`;
+      }
+      myCap.innerHTML = buildCapturedHtml(g, g.uid, `🙋‍♂️ 나 (${g.uid})`, g.isMyTurn, false, 0);
+    }
+
+    document.getElementById("deck-count").innerText = `🎴 덱: ${g.deckCount}장`;
+    document.getElementById("board-cards").innerHTML = g.board.length ? g.board.map(c => `<img src="/cards/${c}.png">`).join("") : `<div style="color:#C8E6C9; font-size:12px;">바닥 패가 비었습니다!</div>`;
+
+    const act = g.lastAction;
+    if (act && act.ts && act.ts !== lastRenderedActionTs && act.pairs && act.pairs.length > 0) {
+      lastRenderedActionTs = act.ts; playSfx("match");
+      let cls = "anim-me";
+      if (isSpec || act.actor !== g.uid) cls = g.opponents.length === 1 ? "anim-top" : (act.actor === g.opponents[0] ? "anim-left" : "anim-right");
+      const st = document.getElementById("action-stage");
+      st.innerHTML = act.pairs.map(p => `<div class="pair-wrap ${cls}"><img class="b-card" src="/cards/${p[0]}.png"><img class="p-card" src="/cards/${p[1]}.png"></div>`).join("");
+      setTimeout(() => { st.innerHTML = ""; }, 820);
+    }
+
+    if (!isSpec) {
+      const canPlay = g.isMyTurn && !g.pending, bMonths = new Set(g.board.map(b => b.split("_")[0]));
+      const sorted = [...g.myHand].sort((a, b) => {
+        const am = a.startsWith("bonus") || bMonths.has(a.split("_")[0]);
+        const bm = b.startsWith("bonus") || bMonths.has(b.split("_")[0]);
+        if (am !== bm) return am ? -1 : 1;
+        return (a.startsWith("bonus") ? 99 : parseInt(a)) - (b.startsWith("bonus") ? 99 : parseInt(b));
+      });
+      document.getElementById("my-hand-grid").innerHTML = sorted.map(c => {
+        const m = c.startsWith("bonus") || bMonths.has(c.split("_")[0]);
+        return `<div class="hand-wrap">${(canPlay && m) ? '<span class="rec-badge">✨ 먹기</span>' : ''}<img class="hand-card ${canPlay ? (m ? 'playable matched-rec' : 'playable') : 'disabled'}" src="/cards/${c}.png" onclick="onHandCardTap(this,'${c}',${canPlay})"></div>`;
+      }).join("");
+    }
+
+    const modal = document.getElementById("choice-modal");
+    if (!isSpec && g.pending) {
+      modal.style.display = "flex";
+      document.getElementById("modal-options").innerHTML = g.pending.options.map(o => `<button class="modal-opt-btn" onclick="onModalPick('${o}')"><img src="/cards/${o}.png"></button>`).join("");
+    } else modal.style.display = "none";
+  }
+
+  function renderResultModal(state) {
+    const r = state.last_result, votes = state.rematch_votes || {};
+    document.getElementById("result-modal").style.display = "flex";
+    document.getElementById("res-title").innerText = r.is_draw ? "🤝 무승부!" : `🏆 ${r.winner_label}`;
+    document.getElementById("res-summary").innerText = r.summary;
+    document.getElementById("res-tbody").innerHTML = state.players.map(p => {
+      const d = r.changes[p] ?? 0, bal = r.balances[p];
+      return `<tr><td><b>${r.winner===p?'👑 ':''}${p}</b></td><td>${r.scores[p]??0}점</td><td class="${d>0?'money-plus':(d<0?'money-minus':'')}">${d>0?'+'+d.toLocaleString():d.toLocaleString()}원</td><td>${bal==='∞'?'∞ 원':(bal??0).toLocaleString()+'원'}</td></tr>`;
+    }).join("");
+    document.getElementById("res-votes-list").innerHTML = state.players.map(p => `<div class="vote-row"><span>👤 <b>${p}</b></span><span>${votes[p]==='yes'?'<span style="color:#69F0AE;">✅ 다시 하기</span>':'<span style="color:#FFD54F;">⏳ 대기중</span>'}</span></div>`).join("");
+    const btn = document.getElementById("btn-rematch");
+    if (state.is_spectator) { btn.disabled = true; btn.innerText = "👁️ 관전 중"; }
+    else if (votes[currentUser] === "yes") { btn.disabled = true; btn.innerText = "✅ 선택 완료"; }
+    else { btn.disabled = false; btn.innerText = "🔄 다시 하기"; }
+  }
+
+  function onHandCardTap(el, c, ok) { if (!ok || playLock) return; playLock = true; el.style.opacity = "0.2"; sendWsAction("play", c); }
+  function onModalPick(c) { document.getElementById("choice-modal").style.display = "none"; sendWsAction("choose", c); }
+</script>
+</body>
+</html>
