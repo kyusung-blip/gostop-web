@@ -303,6 +303,10 @@ def build_player_payload(room_id: str, room: dict, uid: str) -> dict:
 async def serve_index():
     return FileResponse("static/index.html")
 
+@app.get("/education")
+async def serve_education():
+    return FileResponse("static/education.html")
+
 
 @app.post("/api/login")
 async def api_login(req: AuthRequest):
