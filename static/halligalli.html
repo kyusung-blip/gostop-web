@@ -1,0 +1,555 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>🔔 실시간 할리갈리 대전</title>
+<style>
+  * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0; padding: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #1A0F0F; color: #FFFFFF; min-height: 100vh;
+  }
+  .container { max-width: 720px; margin: 0 auto; padding: 10px; }
+  .screen { display: none; }
+  .screen.active { display: block; }
+  .panel {
+    background: rgba(42, 14, 14, 0.92); border: 1px solid rgba(255, 255, 255, 0.2);
+    border-radius: 12px; padding: 16px; margin-bottom: 12px; box-shadow: 0 4px 12px rgba(0,0,0,0.45);
+  }
+  h3 { margin: 0 0 12px 0; }
+  input[type="text"] {
+    width: 100%; padding: 12px; margin-bottom: 10px; border-radius: 8px;
+    border: 1px solid #FF8A80; background: #120606; color: #fff; font-size: 15px; user-select: text;
+  }
+  button {
+    padding: 11px 16px; border: none; border-radius: 8px; font-size: 14px;
+    font-weight: bold; cursor: pointer; transition: transform 0.1s ease;
+  }
+  button:active { transform: scale(0.97); }
+  button:disabled { opacity: 0.55; cursor: default; transform: none; }
+  .btn-primary { background: #FFD54F; color: #111; width: 100%; font-size: 15px; }
+  .btn-secondary { background: #2E7D32; color: #fff; }
+  .btn-spectate { background: #0277BD; color: #fff; }
+  .btn-danger { background: #C62828; color: #fff; }
+  .btn-sm { padding: 6px 9px; font-size: 12px; }
+
+  .option-group { display: flex; gap: 8px; margin-bottom: 12px; }
+  .opt-chip {
+    flex: 1; text-align: center; padding: 10px 6px; border-radius: 8px;
+    background: rgba(255,255,255,0.08); border: 1.5px solid rgba(255,255,255,0.2);
+    font-size: 13px; font-weight: bold; cursor: pointer;
+  }
+  .opt-chip.selected { background: rgba(255, 213, 79, 0.2); border-color: #FFD54F; color: #FFD54F; }
+
+  .friend-row, .room-list-row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 9px 0; border-bottom: 1px solid rgba(255,255,255,0.1); font-size: 13px; gap: 8px;
+  }
+  .room-badge-wait { background: #1B5E20; color: #A5D6A7; border: 1px solid #4CAF50; padding: 2px 7px; border-radius: 5px; font-size: 11px; font-weight: bold; }
+  .room-badge-play { background: #4E342E; color: #FFCC80; border: 1px solid #FF9800; padding: 2px 7px; border-radius: 5px; font-size: 11px; font-weight: bold; }
+  .invite-banner { background: #1B5E20; border: 2px solid #FFD54F; border-radius: 10px; padding: 12px; margin-bottom: 12px; }
+
+  .spectator-banner {
+    background: linear-gradient(90deg, #01579B 0%, #006064 100%);
+    border: 2px solid #4FC3F7; border-radius: 10px; padding: 8px 12px; margin-bottom: 8px;
+    display: none; justify-content: space-between; align-items: center; gap: 8px;
+    font-size: 12.5px; font-weight: bold; color: #E1F5FE;
+  }
+
+  .room-topbar { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; padding: 4px 2px; gap: 6px; }
+  #halli-banner { padding: 8px 10px; border-radius: 8px; font-size: 13px; font-weight: bold; text-align: center; margin-bottom: 6px; }
+  .turn-me { background: #1B5E20; border: 2px solid #FFD54F; color: #FFF9C4; }
+  .turn-opp { background: #1C313A; border: 1px solid #455A64; color: #CFD8DC; }
+
+  /* 시계 방향 원형 테이블 */
+  .halli-arena {
+    position: relative; background: radial-gradient(circle, #1E4620 0%, #0B2610 100%);
+    border: 6px solid #5D4037; border-radius: 26px; padding: 12px; min-height: 460px;
+    display: flex; flex-direction: column; justify-content: space-between; box-shadow: inset 0 0 28px rgba(0,0,0,0.85);
+  }
+  .halli-row-top, .halli-row-bot { display: flex; justify-content: center; }
+  .halli-row-mid { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 8px 0; }
+  .halli-seat { background: rgba(0, 22, 10, 0.88); border: 2px solid rgba(255,255,255,0.25); border-radius: 14px; padding: 8px 10px; width: 148px; text-align: center; }
+  .halli-seat.active-turn { border-color: #FFD54F; box-shadow: 0 0 12px rgba(255, 213, 79, 0.6); }
+  .halli-seat-name { font-size: 12px; font-weight: bold; margin-bottom: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .halli-seat-stats { font-size: 11px; color: #C8E6C9; margin-bottom: 6px; }
+  .fruit-card { width: 78px; height: 102px; margin: 0 auto; background: #FFFDF7; border: 2.5px solid #333; border-radius: 10px; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; align-content: center; gap: 4px; padding: 6px; font-size: 24px; line-height: 1; }
+  .fruit-card.empty { background: rgba(255,255,255,0.08); border: 2px dashed rgba(255,255,255,0.28); color: rgba(255,255,255,0.45); font-size: 11px; }
+
+  .bell-btn {
+    width: 116px; height: 116px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #FFF59D, #FFB300 65%, #E65100 100%);
+    border: 5px solid #FFF8E1; box-shadow: 0 8px 22px rgba(0,0,0,0.85);
+    display: flex; flex-direction: column; justify-content: center; align-items: center; color: #212121; flex-shrink: 0;
+  }
+  .bell-btn:active { transform: scale(0.91); }
+  .bell-icon { font-size: 40px; line-height: 1; }
+  .bell-label { font-size: 13px; font-weight: 900; margin-top: 3px; }
+  .halli-event-log { background: rgba(0,0,0,0.55); border-radius: 8px; padding: 7px 10px; font-size: 12px; text-align: center; margin-top: 8px; color: #FFF9C4; }
+
+  /* 채팅창 & 모달 */
+  .chat-badge { position: absolute; top: -6px; right: -6px; background: #FF1744; color: #FFFFFF; font-size: 10px; font-weight: 900; padding: 1px 5px; border-radius: 10px; border: 1.5px solid #FFFFFF; display: none; }
+  .chat-floating { display: none; position: fixed; top: 52px; left: 12px; width: 315px; max-width: calc(100vw - 24px); background: rgba(24, 10, 10, 0.92); backdrop-filter: blur(6px); border: 2px solid #FF8A80; border-radius: 12px; padding: 10px; z-index: 155; font-size: 12.5px; }
+  .chat-header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255, 255, 255, 0.18); padding-bottom: 6px; margin-bottom: 6px; font-weight: bold; color: #FFCDD2; }
+  .chat-log { height: 150px; overflow-y: auto; padding: 4px 2px; display: flex; flex-direction: column; gap: 5px; user-select: text; }
+  .chat-msg { padding: 5px 8px; border-radius: 8px; max-width: 86%; word-break: break-word; }
+  .chat-msg.mine { align-self: flex-end; background: rgba(255, 213, 79, 0.22); border: 1px solid rgba(255, 213, 79, 0.55); color: #FFF9C4; }
+  .chat-msg.other { align-self: flex-start; background: rgba(255, 255, 255, 0.10); border: 1px solid rgba(255, 255, 255, 0.18); color: #FFFFFF; }
+  .chat-sender { font-size: 10px; font-weight: bold; color: #FFAB91; margin-bottom: 1px; }
+  .quick-chats { display: flex; gap: 4px; overflow-x: auto; padding: 5px 0; }
+  .qchat-chip { background: rgba(255, 255, 255, 0.12); color: #fff; border: 1px solid rgba(255, 255, 255, 0.25); border-radius: 12px; padding: 3px 8px; font-size: 11px; white-space: nowrap; cursor: pointer; }
+  .chat-input-row { display: flex; gap: 5px; margin-top: 4px; }
+  .chat-input-row input { margin: 0; padding: 7px 9px; font-size: 13px; }
+
+  .modal-backdrop { display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0, 0, 0, 0.82); z-index: 200; justify-content: center; align-items: center; padding: 12px; }
+  .modal-card { background: #3E1212; border: 3px solid #FFD54F; border-radius: 16px; padding: 18px; width: 100%; max-width: 400px; text-align: center; }
+  .res-table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 13px; background: rgba(0,0,0,0.3); }
+  .res-table th, .res-table td { padding: 8px 6px; border-bottom: 1px solid rgba(255,255,255,0.12); text-align: center; }
+  .res-table th { background: rgba(255,213,79,0.18); color: #FFD54F; }
+  .money-plus { color: #69F0AE; font-weight: bold; }
+  .money-minus { color: #FF8A80; font-weight: bold; }
+  .vote-box { background: rgba(0,0,0,0.35); border-radius: 10px; padding: 10px; margin: 10px 0 14px 0; text-align: left; font-size: 13px; }
+  .vote-row { display: flex; justify-content: space-between; align-items: center; padding: 4px 2px; }
+</style>
+</head>
+<body>
+<div class="container">
+  <!-- 1. 할리갈리 로비 -->
+  <div id="screen-lobby" class="screen active">
+    <div class="panel" style="display:flex; justify-content:space-between; align-items:center;">
+      <div>
+        <div style="font-size:16px; font-weight:bold;">🔔 실시간 할리갈리 로비</div>
+        <div style="font-size:13px; color:#FFD54F; margin-top:4px;" id="lobby-stat-line"></div>
+      </div>
+      <button class="btn-secondary btn-sm" onclick="location.href='/'">🏠 홈으로</button>
+    </div>
+
+    <div id="invite-area"></div>
+
+    <div class="panel">
+      <h3>🔔 할리갈리 방 만들기 (실수 패널티 -1점)</h3>
+      <div class="option-group" id="halli-players-options">
+        <div class="opt-chip selected" data-val="2" onclick="selectOption('halli-players-options', this)">👥 2인 대전</div>
+        <div class="opt-chip" data-val="3" onclick="selectOption('halli-players-options', this)">👥 3인 대전</div>
+        <div class="opt-chip" data-val="4" onclick="selectOption('halli-players-options', this)">👥 4인 대전</div>
+      </div>
+      <button class="btn-primary" onclick="createRoom()">방 생성하기</button>
+    </div>
+
+    <div class="panel">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <h3 style="margin:0;">🚪 방 참여 및 관람하기</h3>
+        <button class="btn-secondary btn-sm" onclick="refreshLobbyData()">🔄 새로고침</button>
+      </div>
+      <div style="display:flex; gap:8px; margin-bottom:12px;">
+        <input type="text" id="join-room-code" placeholder="방 코드 6자리 직접 입력" style="margin:0; text-transform:uppercase;">
+        <button class="btn-secondary" style="white-space:nowrap;" onclick="joinRoomByInput()">코드 입장</button>
+      </div>
+      <div id="lobby-rooms-list" style="border-top:1px solid rgba(255,255,255,0.15); padding-top:8px;">불러오는 중...</div>
+    </div>
+
+    <div class="panel">
+      <h3>👥 친구 목록</h3>
+      <div style="display:flex; gap:8px; margin-bottom:10px;">
+        <input type="text" id="friend-search-input" placeholder="추가할 친구 아이디 입력" style="margin:0;">
+        <button class="btn-secondary" style="white-space:nowrap;" onclick="addFriend()">추가</button>
+      </div>
+      <div id="friend-add-msg" style="font-size:12px; color:#FFD54F; margin-bottom:8px;"></div>
+      <div id="lobby-friends">불러오는 중...</div>
+    </div>
+  </div>
+
+  <!-- 2. 대기실 / 할리갈리 테이블 / 관전방 -->
+  <div id="screen-room" class="screen">
+    <div class="room-topbar">
+      <div style="font-size:14px; font-weight:bold;" id="room-header-title">🔔 할리갈리</div>
+      <div style="display:flex; gap:5px;">
+        <button id="btn-chat-toggle" class="btn-secondary btn-sm" style="position:relative; background:#00695C;" onclick="toggleChatPopup()">
+          💬 채팅 <span id="chat-unread-badge" class="chat-badge">0</span>
+        </button>
+        <button id="btn-sound-toggle" class="btn-secondary btn-sm" style="background:#37474F;" onclick="toggleSound()">🔊 소리</button>
+        <button class="btn-danger btn-sm" onclick="leaveRoom()">🚪 나가기</button>
+      </div>
+    </div>
+
+    <div id="spectator-banner" class="spectator-banner">
+      <span id="spectator-status-txt">👁️ 관전 모드로 시청 중입니다.</span>
+      <button id="btn-join-seat" class="btn-primary btn-sm" style="width:auto; display:none;" onclick="sendWsAction('join_seat')">🙋‍♂️ 빈자리 참여하기</button>
+    </div>
+
+    <div id="chat-popup" class="chat-floating">
+      <div class="chat-header"><span>💬 실시간 대화창</span><button class="btn-danger btn-sm" style="padding:2px 8px;" onclick="toggleChatPopup()">✕</button></div>
+      <div id="chat-log" class="chat-log"></div>
+      <div class="quick-chats">
+        <span class="qchat-chip" onclick="sendQuickChat('🔔 땡!')">🔔 땡!</span>
+        <span class="qchat-chip" onclick="sendQuickChat('😂 ㅋㅋㅋ')">😂 ㅋㅋㅋ</span>
+        <span class="qchat-chip" onclick="sendQuickChat('😱 5개다!')">😱 5개다!</span>
+        <span class="qchat-chip" onclick="sendQuickChat('👏 나이스!')">👏 나이스!</span>
+      </div>
+      <div class="chat-input-row">
+        <input type="text" id="chat-input" placeholder="메시지 입력..." maxlength="120" onkeydown="if(event.key==='Enter') sendChatMessage()">
+        <button class="btn-primary btn-sm" style="width:auto;" onclick="sendChatMessage()">전송</button>
+      </div>
+    </div>
+
+    <div id="waiting-view" class="panel">
+      <h3 id="wait-status-text">참여 인원 확인 중...</h3>
+      <div id="wait-players-list" style="margin-bottom:14px; font-size:14px;"></div>
+      <div id="wait-start-section" style="margin-bottom:14px;"></div>
+      <div id="wait-invite-section"></div>
+    </div>
+
+    <div id="halli-view" style="display:none;">
+      <div id="halli-banner"></div>
+      <div class="halli-arena">
+        <div class="halli-row-top" id="halli-seat-top"></div>
+        <div class="halli-row-mid">
+          <div id="halli-seat-left" style="min-width:110px;"></div>
+          <button id="btn-halli-bell" class="bell-btn" onclick="ringHalliBell()">
+            <span class="bell-icon">🔔</span><span class="bell-label">종 치기!</span>
+          </button>
+          <div id="halli-seat-right" style="min-width:110px;"></div>
+        </div>
+        <div class="halli-row-bot" id="halli-seat-bottom"></div>
+      </div>
+      <div id="halli-flip-wrap" style="margin-top:10px;">
+        <button id="btn-halli-flip" class="btn-primary" style="font-size:16px; padding:14px;" onclick="flipHalliCard()">🃏 내 카드 1장 뒤집기</button>
+      </div>
+      <div class="halli-event-log" id="halli-event-log">같은 과일이 정확히 5개가 되면 가운데 종을 누르세요!</div>
+    </div>
+  </div>
+</div>
+
+<div id="result-modal" class="modal-backdrop">
+  <div class="modal-card">
+    <div id="res-title" style="font-size:20px; font-weight:900; color:#FFD54F;">🏆 게임 종료</div>
+    <div id="res-summary" style="font-size:12px; color:#FFCDD2; margin-top:5px;"></div>
+    <table class="res-table">
+      <thead><tr><th>플레이어</th><th>카드 / 실수</th><th>최종 점수</th><th>누적 승수</th></tr></thead>
+      <tbody id="res-tbody"></tbody>
+    </table>
+    <div class="vote-box">
+      <div style="font-size:12px; font-weight:bold; color:#FFD54F; margin-bottom:6px;">📢 참여자 선택 현황</div>
+      <div id="res-votes-list"></div>
+    </div>
+    <div style="display:flex; gap:10px;">
+      <button id="btn-rematch" class="btn-primary" style="flex:1.4;" onclick="voteRematch()">🔄 다시 하기</button>
+      <button class="btn-danger" style="flex:1;" onclick="leaveRoom()">🚪 나가기</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const currentUser = localStorage.getItem("gostop_uid");
+  if (!currentUser) location.href = "/";
+
+  const FRUIT_EMOJI = { strawberry: "🍓", banana: "🍌", lime: "🍈", plum: "🍇" };
+  let soundEnabled = true, audioCtx = null;
+  let prevInviteRoomId = null, prevRoomStatus = null, prevHalliEventTs = 0;
+  let isChatOpen = false, unreadChatCount = 0, lastSeenChatId = null;
+  let currentRoom = null, ws = null, lobbyTimer = null;
+
+  function initAudio() {
+    if (!audioCtx) { const AC = window.AudioContext || window.webkitAudioContext; if (AC) audioCtx = new AC(); }
+    if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+  }
+  document.addEventListener("pointerdown", initAudio, { once: false });
+
+  function toggleSound() {
+    soundEnabled = !soundEnabled;
+    const b = document.getElementById("btn-sound-toggle");
+    b.innerText = soundEnabled ? "🔊 소리" : "🔇 음소거";
+    b.style.background = soundEnabled ? "#37474F" : "#616161";
+  }
+
+  function playTone(freq, type, duration, delay = 0, vol = 0.22, slideTo = null) {
+    if (!soundEnabled) return;
+    initAudio(); if (!audioCtx) return;
+    const now = audioCtx.currentTime + delay;
+    const osc = audioCtx.createOscillator(), gain = audioCtx.createGain();
+    osc.type = type; osc.frequency.setValueAtTime(freq, now);
+    if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, now + duration);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(vol, now + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(now); osc.stop(now + duration + 0.02);
+  }
+
+  function playNoiseSnap(duration = 0.045, vol = 0.26, filterFreq = 2600) {
+    if (!soundEnabled) return;
+    initAudio(); if (!audioCtx) return;
+    const len = Math.floor(audioCtx.sampleRate * duration);
+    const buf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+    const data = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (len * 0.25));
+    const noise = audioCtx.createBufferSource(); noise.buffer = buf;
+    const filter = audioCtx.createBiquadFilter(); filter.type = "bandpass"; filter.frequency.value = filterFreq;
+    const gain = audioCtx.createGain();
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+    noise.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination);
+    noise.start();
+  }
+
+  function playSfx(kind) {
+    if (!soundEnabled) return;
+    initAudio();
+    if (kind === "invite") { playTone(659.25, "sine", 0.22, 0, 0.25); playTone(523.25, "sine", 0.38, 0.18, 0.25); }
+    else if (kind === "join") { playTone(440, "triangle", 0.14, 0, 0.2); playTone(659.25, "triangle", 0.24, 0.12, 0.22); }
+    else if (kind === "start") { playTone(523.25, "triangle", 0.13, 0, 0.24); playTone(783.99, "triangle", 0.13, 0.15, 0.24); playTone(1046.5, "triangle", 0.32, 0.28, 0.28); }
+    else if (kind === "end_win") { playTone(523.25, "triangle", 0.15, 0, 0.25); playTone(783.99, "triangle", 0.15, 0.15, 0.25); playTone(1046.5, "sine", 0.45, 0.3, 0.3); }
+    else if (kind === "end_draw") { playTone(440, "sine", 0.2, 0, 0.2); playTone(392, "sine", 0.35, 0.18, 0.2); }
+    else if (kind === "bell") { playTone(1567.98, "sine", 0.75, 0, 0.32); playTone(3135.96, "sine", 0.45, 0, 0.14); }
+    else if (kind === "bell_fail") { playTone(190, "sawtooth", 0.18, 0, 0.22, 130); }
+    else if (kind === "flip") { playNoiseSnap(); playTone(340, "triangle", 0.05, 0, 0.16, 520); }
+    else if (kind === "chat") { playTone(880, "sine", 0.09, 0, 0.14); playTone(1174.66, "sine", 0.14, 0.07, 0.14); }
+  }
+
+  function toggleChatPopup() { const p = document.getElementById("chat-popup"); isChatOpen = (p.style.display !== "block"); p.style.display = isChatOpen ? "block" : "none"; if (isChatOpen) { unreadChatCount = 0; updateChatBadge(); } }
+  function updateChatBadge() { const b = document.getElementById("chat-unread-badge"); b.style.display = (unreadChatCount > 0 && !isChatOpen) ? "inline-block" : "none"; b.innerText = unreadChatCount > 9 ? "9+" : String(unreadChatCount); }
+  function escapeHtml(s) { return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+  function renderRoomChat(msgs) {
+    const list = msgs || [], log = document.getElementById("chat-log");
+    if (list.length > 0) {
+      const last = list[list.length - 1];
+      if (last.id !== lastSeenChatId) {
+        if (lastSeenChatId !== null && last.raw_uid !== currentUser) { playSfx("chat"); if (!isChatOpen) { unreadChatCount++; updateChatBadge(); } }
+        lastSeenChatId = last.id;
+      }
+    }
+    log.innerHTML = list.length ? list.map(m => {
+      const mine = (m.raw_uid === currentUser);
+      return `<div class="chat-msg ${mine?'mine':'other'}">${mine?'':`<div class="chat-sender">${escapeHtml(m.sender)}</div>`}<div>${escapeHtml(m.text)}</div></div>`;
+    }).join("") : `<div style="color:#888; font-size:11px; text-align:center;">대화가 아직 없습니다.</div>`;
+    if (isChatOpen) log.scrollTop = log.scrollHeight;
+  }
+  function sendChatMessage() { const inp = document.getElementById("chat-input"); if (inp.value.trim() && ws && ws.readyState === WebSocket.OPEN) { ws.send(JSON.stringify({ action: "chat", text: inp.value.trim() })); inp.value = ""; } }
+  function sendQuickChat(t) { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ action: "chat", text: t })); }
+  function selectOption(g, el) { document.querySelectorAll(`#${g} .opt-chip`).forEach(c => c.classList.remove("selected")); el.classList.add("selected"); }
+
+  window.onload = () => {
+    const autoRoom = sessionStorage.getItem("auto_join_room");
+    if (autoRoom) { sessionStorage.removeItem("auto_join_room"); joinRoom(autoRoom); }
+    else enterLobby();
+  };
+
+  function enterLobby() {
+    document.getElementById("screen-room").classList.remove("active");
+    document.getElementById("screen-lobby").classList.add("active");
+    document.getElementById("result-modal").style.display = "none";
+    refreshLobbyData();
+    if (lobbyTimer) clearInterval(lobbyTimer);
+    lobbyTimer = setInterval(refreshLobbyData, 5000);
+  }
+
+  async function refreshLobbyData() {
+    if (currentRoom) return;
+    try {
+      const res = await fetch(`/api/lobby/${encodeURIComponent(currentUser)}`);
+      if (!res.ok) { location.href = "/"; return; }
+      const data = await res.json();
+      document.getElementById("lobby-stat-line").innerHTML = `🙋‍♂️ <b>${currentUser}</b>님 · 🏆 할리갈리 누적 승수: <b>${(data.halli_wins ?? 0).toLocaleString()}승</b>`;
+
+      const invArea = document.getElementById("invite-area");
+      if (data.invite && data.invite.game_type === "halligalli") {
+        const inv = data.invite;
+        if (prevInviteRoomId !== inv.room_id) { prevInviteRoomId = inv.room_id; playSfx("invite"); }
+        invArea.innerHTML = `<div class="invite-banner"><div style="margin-bottom:8px;">📩 <b>${inv.from}</b>님이 <b>[${inv.mode}]</b> 방(<code>${inv.room_id}</code>)에 초대했습니다!</div><div style="display:flex; gap:8px;"><button class="btn-primary" style="flex:1;" onclick="joinRoom('${inv.room_id}')">수락 및 입장</button><button class="btn-danger" onclick="declineInvite()">거절</button></div></div>`;
+      } else { prevInviteRoomId = null; invArea.innerHTML = ""; }
+
+      const roomsDiv = document.getElementById("lobby-rooms-list");
+      const rooms = (data.rooms || []).filter(r => r.game_type === "halligalli");
+      roomsDiv.innerHTML = rooms.length ? rooms.map(r => {
+        const canJoin = (r.status === "waiting") && (r.curr_players < r.max_players);
+        const btn = canJoin
+          ? `<button class="btn-primary btn-sm" style="width:auto;" onclick="joinRoom('${r.room_id}')">입장하기</button>`
+          : `<button class="btn-spectate btn-sm" onclick="spectateRoom('${r.room_id}')">👁️ 관람하기</button>`;
+        const spec = r.spectator_count > 0 ? ` · 👁️${r.spectator_count}` : "";
+        return `<div class="room-list-row"><div><div>${canJoin ? '<span class="room-badge-wait">🟢 대기중</span>' : '<span class="room-badge-play">🔥 진행중</span>'} <b>[${r.mode}] ${r.room_id}</b> · 실수 -1점</div><div style="font-size:12px; color:#FFCDD2;">방장: ${r.host} · <b>${r.curr_players}/${r.max_players}명</b> (${r.players.join(", ")})${spec}</div></div><div>${btn}</div></div>`;
+      }).join("") : `<div style="color:#aaa; font-size:13px;">현재 개설된 방이 없습니다.</div>`;
+
+      const fDiv = document.getElementById("lobby-friends");
+      fDiv.innerHTML = data.friends.length ? data.friends.map(f => `<div class="friend-row"><span>${f.online ? "🟢" : "⚪"} <b>${f.uid}</b></span><span style="color:${f.online ? '#A5D6A7' : '#888'}; font-size:12px;">${f.online ? "접속중" : "오프라인"}</span></div>`).join("") : `<div style="color:#aaa; font-size:13px;">등록된 친구가 없습니다.</div>`;
+    } catch (e) {}
+  }
+
+  async function addFriend() {
+    const inp = document.getElementById("friend-search-input"), msg = document.getElementById("friend-add-msg");
+    if (!inp.value.trim()) return;
+    const res = await fetch("/api/friends/add", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ uid: currentUser, target_uid: inp.value.trim() }) });
+    const data = await res.json();
+    msg.innerText = res.ok ? `✅ '${data.added}'님 추가 완료!` : `⚠️ ${data.detail}`;
+    if (res.ok) { inp.value = ""; refreshLobbyData(); }
+  }
+  async function declineInvite() { await fetch(`/api/invite/decline/${encodeURIComponent(currentUser)}`, { method: "POST" }); refreshLobbyData(); }
+
+  async function createRoom() {
+    const maxP = parseInt(document.querySelector("#halli-players-options .opt-chip.selected").dataset.val);
+    const res = await fetch("/api/rooms/create", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ uid: currentUser, game_type: "halligalli", mode: `할리갈리 ${maxP}인`, point: 0, max_players: maxP }) });
+    const data = await res.json();
+    if (res.ok) connectToRoom(data.room_id);
+  }
+  function joinRoomByInput() { const c = document.getElementById("join-room-code").value.trim().toUpperCase(); if (c) joinRoom(c); }
+  async function joinRoom(roomId) {
+    const res = await fetch("/api/rooms/join", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ uid: currentUser, room_id: roomId }) });
+    const data = await res.json();
+    if (res.ok) connectToRoom(data.room_id); else alert(data.detail || "입장 실패");
+  }
+  async function spectateRoom(roomId) {
+    const res = await fetch("/api/rooms/spectate", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ uid: currentUser, room_id: roomId }) });
+    const data = await res.json();
+    if (res.ok) connectToRoom(data.room_id); else alert(data.detail || "관람 실패");
+  }
+
+  function connectToRoom(roomId) {
+    currentRoom = roomId; prevRoomStatus = null;
+    if (lobbyTimer) clearInterval(lobbyTimer);
+    document.getElementById("screen-lobby").classList.remove("active");
+    document.getElementById("screen-room").classList.add("active");
+
+    const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+    ws = new WebSocket(`${proto}//${window.location.host}/ws/${roomId}/${encodeURIComponent(currentUser)}`);
+    ws.onopen = () => playSfx("join");
+    ws.onmessage = (e) => {
+      const msg = JSON.parse(e.data);
+      if (msg.type === "room_closed") { alert("방장이 퇴장하여 방이 종료되었습니다."); cleanupAndLobby(); }
+      else if (msg.type === "state") renderRoomState(msg.data);
+    };
+    ws.onclose = () => { if (currentRoom) cleanupAndLobby(); };
+  }
+  function leaveRoom() { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ action: "leave" })); cleanupAndLobby(); }
+  function cleanupAndLobby() { currentRoom = null; isChatOpen = false; document.getElementById("chat-popup").style.display = "none"; if (ws) { try { ws.close(); } catch(e) {} ws = null; } enterLobby(); }
+  function sendWsAction(action) { if (ws && ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ action })); }
+  function voteRematch() { const b = document.getElementById("btn-rematch"); b.disabled = true; b.innerText = "✅ 선택 완료!"; sendWsAction("rematch"); }
+
+  function renderRoomState(state) {
+    const isSpec = Boolean(state.is_spectator), specs = state.spectators || [];
+    document.getElementById("room-header-title").innerText = `🔔 [${state.mode}] ${state.room_id}${specs.length ? ` · 👁️${specs.length}` : ''}`;
+
+    const sb = document.getElementById("spectator-banner"), jb = document.getElementById("btn-join-seat");
+    if (isSpec) {
+      sb.style.display = "flex";
+      const openSeat = (state.status === "waiting") && (state.players.length < state.max_players);
+      document.getElementById("spectator-status-txt").innerText = openSeat ? "🟢 빈자리가 생겼습니다! 참여할 수 있습니다." : `👁️ 관전 모드로 시청 중입니다.`;
+      jb.style.display = openSeat ? "inline-block" : "none";
+    } else sb.style.display = "none";
+
+    renderRoomChat(state.chat_messages);
+
+    if (prevRoomStatus !== state.status) {
+      if (state.status === "playing") playSfx("start");
+      else if (state.status === "finished" && state.last_result) playSfx(state.last_result.is_draw ? "end_draw" : "end_win");
+      prevRoomStatus = state.status;
+    }
+
+    if (state.status === "waiting") {
+      document.getElementById("waiting-view").style.display = "block";
+      document.getElementById("halli-view").style.display = "none";
+      document.getElementById("result-modal").style.display = "none";
+      renderWaiting(state);
+    } else {
+      document.getElementById("waiting-view").style.display = "none";
+      document.getElementById("halli-view").style.display = "block";
+      if (state.halligalli) renderHalliTable(state.halligalli);
+      if (state.status === "finished" && state.last_result) renderResultModal(state);
+      else document.getElementById("result-modal").style.display = "none";
+    }
+  }
+
+  async function renderWaiting(state) {
+    const curr = state.players.length, max = state.max_players, needed = max - curr;
+    document.getElementById("wait-status-text").innerText = `👥 참여 인원 (${curr}/${max}명)`;
+    document.getElementById("wait-players-list").innerHTML = `참여자: <b>${state.players.join(", ")}</b> (방장: <b>${state.host}</b>)`;
+    const sSec = document.getElementById("wait-start-section"), iSec = document.getElementById("wait-invite-section");
+
+    if (state.is_spectator) {
+      sSec.innerHTML = needed > 0 ? `<button class="btn-primary" onclick="sendWsAction('join_seat')">🙋‍♂️ 빈자리 참여하기</button>` : `<div style="color:#81D4FA;">👁️ 관전 대기 중...</div>`;
+      iSec.innerHTML = ""; return;
+    }
+    if (needed > 0) {
+      sSec.innerHTML = state.host === currentUser ? `<button class="btn-primary" style="background:#81C784; color:#0B2412;" onclick="sendWsAction('fill_ai_and_start')">🤖 컴퓨터 ${needed}명 추가하고 바로 시작</button>` : `<div style="color:#FFD54F;">플레이어 대기 중...</div>`;
+      const res = await fetch(`/api/lobby/${encodeURIComponent(currentUser)}`);
+      if (res.ok) {
+        const ld = await res.json();
+        const online = (ld.friends || []).filter(f => f.online && !state.players.includes(f.uid));
+        iSec.innerHTML = online.length ? `<h4>📨 친구 초대</h4>` + online.map(f => `<div class="friend-row"><span>🟢 <b>${f.uid}</b></span><button class="btn-secondary btn-sm" onclick="sendInvite('${f.uid}')">초대</button></div>`).join("") : "";
+      }
+    } else {
+      iSec.innerHTML = `<div style="color:#A5D6A7; font-weight:bold;">✅ 정원이 모두 모였습니다!</div>`;
+      sSec.innerHTML = state.host === currentUser ? `<button class="btn-primary" onclick="sendWsAction('start')">🔥 게임 시작!</button>` : `<div style="color:#FFD54F;">방장의 시작을 기다리는 중...</div>`;
+    }
+  }
+  async function sendInvite(t) { await fetch("/api/invite", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ from_uid: currentUser, to_uid: t, room_id: currentRoom }) }); alert(`${t}님에게 초대를 보냈습니다!`); }
+
+  function buildHalliSeatHtml(hg, pid, prefix) {
+    if (!pid) return "";
+    const s = hg.seats[pid], isTurn = (hg.currentTurn === pid), top = s.topCard;
+    let card = `<div class="fruit-card empty">오픈 패 없음</div>`;
+    if (top) {
+      let icons = ""; for (let i = 0; i < top.count; i++) icons += `<span>${FRUIT_EMOJI[top.fruit] || "🍎"}</span>`;
+      card = `<div class="fruit-card">${icons}</div>`;
+    }
+    return `<div class="halli-seat ${isTurn?'active-turn':''}"><div class="halli-seat-name">${prefix}${pid}${isTurn?' ⏳':''}</div><div class="halli-seat-stats">남은패 <b>${s.closedCount}</b> · 바닥 <b>${s.openCount}</b> · 실수 <span style="color:#FF8A80;">-${s.penalties}</span></div>${card}</div>`;
+  }
+
+  function renderHalliTable(hg) {
+    const banner = document.getElementById("halli-banner"), flipWrap = document.getElementById("halli-flip-wrap"), flipBtn = document.getElementById("btn-halli-flip"), bellBtn = document.getElementById("btn-halli-bell");
+    const isSpec = Boolean(hg.isSpectator);
+    if (isSpec) {
+      banner.className = "turn-opp"; banner.innerText = `👁️ 관전 중 · ${hg.currentTurn}님의 차례입니다!`;
+      flipWrap.style.display = "none"; bellBtn.disabled = true; bellBtn.style.opacity = "0.75";
+    } else {
+      flipWrap.style.display = "block"; bellBtn.disabled = false; bellBtn.style.opacity = "1";
+      const myClosed = hg.seats[hg.uid]?.closedCount ?? 0;
+      banner.className = hg.isMyTurn ? "turn-me" : "turn-opp";
+      banner.innerText = hg.isMyTurn ? "👉 당신의 차례입니다! 카드를 뒤집으세요!" : `⏳ ${hg.currentTurn}님의 차례입니다... (5개가 되면 종을 치세요!)`;
+      flipBtn.disabled = (!hg.isMyTurn || myClosed === 0);
+      flipBtn.innerText = `🃏 내 카드 1장 뒤집기 (남은 패 ${myClosed}장)`;
+    }
+
+    const cw = hg.clockwisePlayers;
+    let topP = null, leftP = null, rightP = null;
+    if (cw.length === 2) topP = cw[1];
+    else if (cw.length === 3) { leftP = cw[1]; rightP = cw[2]; }
+    else if (cw.length >= 4) { leftP = cw[1]; topP = cw[2]; rightP = cw[3]; }
+
+    document.getElementById("halli-seat-bottom").innerHTML = buildHalliSeatHtml(hg, cw[0], isSpec ? "👤 " : "🙋‍♂️ ");
+    document.getElementById("halli-seat-top").innerHTML = buildHalliSeatHtml(hg, topP, "👤 ");
+    document.getElementById("halli-seat-left").innerHTML = buildHalliSeatHtml(hg, leftP, "👈 ");
+    document.getElementById("halli-seat-right").innerHTML = buildHalliSeatHtml(hg, rightP, "👉 ");
+
+    if (hg.lastEvent && hg.lastEvent.msg) {
+      document.getElementById("halli-event-log").innerText = hg.lastEvent.msg;
+      if (hg.lastEvent.ts && hg.lastEvent.ts !== prevHalliEventTs) {
+        prevHalliEventTs = hg.lastEvent.ts;
+        if (hg.lastEvent.type === "flip") playSfx("flip");
+        else if (hg.lastEvent.type === "bell_ok") playSfx("bell");
+        else if (hg.lastEvent.type === "bell_fail") playSfx("bell_fail");
+      }
+    }
+  }
+
+  function renderResultModal(state) {
+    const r = state.last_result, votes = state.rematch_votes || {};
+    document.getElementById("result-modal").style.display = "flex";
+    document.getElementById("res-title").innerText = r.is_draw ? "🤝 무승부!" : `🏆 ${r.winner_label}`;
+    document.getElementById("res-summary").innerText = r.summary;
+    document.getElementById("res-tbody").innerHTML = state.players.map(p => {
+      const d = r.details[p] || { cards: 0, penalties: 0, final_score: 0 }, w = r.wins[p];
+      return `<tr><td><b>${r.winner===p?'👑 ':''}${p}</b></td><td>${d.cards}장 / <span class="money-minus">-${d.penalties}</span></td><td class="money-plus">${d.final_score}점</td><td>${w==='∞'?'∞ 승':`${w??0}승`}</td></tr>`;
+    }).join("");
+    document.getElementById("res-votes-list").innerHTML = state.players.map(p => `<div class="vote-row"><span>👤 <b>${p}</b></span><span>${votes[p]==='yes'?'<span style="color:#69F0AE;">✅ 다시 하기</span>':'<span style="color:#FFD54F;">⏳ 대기중</span>'}</span></div>`).join("");
+    const btn = document.getElementById("btn-rematch");
+    if (state.is_spectator) { btn.disabled = true; btn.innerText = "👁️ 관전 중"; }
+    else if (votes[currentUser] === "yes") { btn.disabled = true; btn.innerText = "✅ 선택 완료"; }
+    else { btn.disabled = false; btn.innerText = "🔄 다시 하기"; }
+  }
+
+  function flipHalliCard() { sendWsAction("halli_flip"); }
+  function ringHalliBell() { if (navigator.vibrate) navigator.vibrate(45); sendWsAction("halli_bell"); }
+</script>
+</body>
+</html>
