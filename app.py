@@ -303,6 +303,17 @@ def build_player_payload(room_id: str, room: dict, uid: str) -> dict:
 async def serve_index():
     return FileResponse("static/index.html")
 
+
+@app.get("/gostop")
+async def serve_gostop():
+    return FileResponse("static/gostop.html")
+
+
+@app.get("/halligalli")
+async def serve_halligalli():
+    return FileResponse("static/halligalli.html")
+
+
 @app.get("/education")
 async def serve_education():
     return FileResponse("static/education.html")
