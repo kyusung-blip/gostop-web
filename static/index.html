@@ -719,7 +719,7 @@
     <div class="panel">
       <h3 style="text-align:center; margin-bottom:4px;">🕹️ 플레이할 게임을 선택하세요</h3>
       <div style="text-align:center; font-size:12px; color:#A5D6A7; margin-bottom:10px;">원하는 게임 카드를 터치하면 전용 로비로 이동합니다</div>
-      <div class="hub-grid">
+      <div class="hub-grid" style="grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));">
         <div class="game-tile tile-gostop" onclick="selectGamePortal('gostop')">
           <div class="tile-icon">🎴</div>
           <div class="tile-title">맞고 & 고스톱</div>
@@ -729,6 +729,11 @@
           <div class="tile-icon">🔔</div>
           <div class="tile-title">할리갈리</div>
           <div class="tile-desc">2~4인 실시간 종 치기<br>같은 과일 5개면 종을 쳐라!</div>
+        </div>
+        <div class="game-tile" style="background: linear-gradient(145deg, #1565C0 0%, #0D2B52 100%);" onclick="location.href='/education'">
+          <div class="tile-icon">📚</div>
+          <div class="tile-title">영어 교육</div>
+          <div class="tile-desc">알파벳 A~Z · 기초 단어<br>원어민 발음 듣기 & 퀴즈</div>
         </div>
       </div>
     </div>
