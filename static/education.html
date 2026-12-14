@@ -230,11 +230,32 @@
 
   // 모든 브라우저에서 100% 정확한 알파벳 이름(에이~지)만 발음하도록 매핑
   const ALPHA_PHONIC_NAME = {
-    A: "ay.", B: "bee.", C: "cee.", D: "dee.", E: "ee.",
-    F: "eff.", G: "gee.", H: "aitch.", I: "eye.", J: "jay.",
-    K: "kay.", L: "ell.", M: "em.", N: "en.", O: "oh.",
-    P: "pee.", Q: "cue.", R: "ar.", S: "ess.", T: "tee.",
-    U: "you.", V: "vee.", W: "double-u.", X: "ex.", Y: "why.", Z: "zee."
+    A: "ei!",   // "A!"는 일부 기기에서 관사 '어!'로 읽히므로 "ei!"가 가장 정확함
+    B: "B!",
+    C: "C!",
+    D: "D!",
+    E: "E!",
+    F: "F!",
+    G: "gee!",  // 앞음절 잘림 방지 + "G!"보다 '쥐' 발음이 선명함
+    H: "aitch!",
+    I: "I!",
+    J: "J!",
+    K: "K!",
+    L: "L!",
+    M: "M!",
+    N: "N!",
+    O: "O!",
+    P: "P!",
+    Q: "Q!",
+    R: "are!",
+    S: "S!",
+    T: "T!",
+    U: "U!",
+    V: "V!",
+    W: "double you!",
+    X: "X!",
+    Y: "why!",
+    Z: "zee!"   // 영국식 "제드" 대신 미국식 "지"로 통일
   };
  function speakEnglish(text) {
     if (!("speechSynthesis" in window)) return;
