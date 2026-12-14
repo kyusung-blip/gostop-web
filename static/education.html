@@ -236,6 +236,19 @@
     P: "pee.", Q: "cue.", R: "ar.", S: "ess.", T: "tee.",
     U: "you.", V: "vee.", W: "double-u.", X: "ex.", Y: "why.", Z: "zee."
   };
+ function speakEnglish(text) {
+    if (!("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    if (!enVoice) loadEnglishVoice();
+
+    // 앞쪽 0.05초 음성 잘림(C처럼 들리는 현상) 방지를 위해 앞에 짧은 쉼표 패딩 추가
+    const utter = new SpeechSynthesisUtterance(", " + text);
+    utter.lang = "en-US";
+    if (enVoice) utter.voice = enVoice;
+    utter.rate = 0.80;
+    utter.pitch = 1.05;
+    window.speechSynthesis.speak(utter);
+  }
 
   // 기기 내장 영어(en-US) 원어민 음성 자동 탐색
   let enVoice = null;
