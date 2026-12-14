@@ -228,6 +228,43 @@
   let missedThisQuestion = false;
   let choiceLocked = false;
 
+  // 모든 브라우저에서 100% 정확한 알파벳 이름(에이~지)만 발음하도록 매핑
+  const ALPHA_PHONIC_NAME = {
+    A: "ay.", B: "bee.", C: "cee.", D: "dee.", E: "ee.",
+    F: "eff.", G: "jee.", H: "aitch.", I: "eye.", J: "jay.",
+    K: "kay.", L: "ell.", M: "em.", N: "en.", O: "oh.",
+    P: "pee.", Q: "cue.", R: "ar.", S: "ess.", T: "tee.",
+    U: "you.", V: "vee.", W: "double-u.", X: "ex.", Y: "why.", Z: "zee."
+  };
+
+  // 기기 내장 영어(en-US) 원어민 음성 자동 탐색
+  let enVoice = null;
+  function loadEnglishVoice() {
+    if (!("speechSynthesis" in window)) return;
+    const voices = window.speechSynthesis.getVoices();
+    enVoice = voices.find(v => v.lang === "en-US" && v.name.includes("Google"))
+           || voices.find(v => v.lang === "en-US")
+           || voices.find(v => v.lang.startsWith("en"))
+           || null;
+  }
+  if ("speechSynthesis" in window) {
+    loadEnglishVoice();
+    window.speechSynthesis.onvoiceschanged = loadEnglishVoice;
+  }
+
+  function speakEnglish(text) {
+    if (!("speechSynthesis" in window)) return;
+    window.speechSynthesis.cancel();
+    if (!enVoice) loadEnglishVoice();
+
+    const utter = new SpeechSynthesisUtterance(text);
+    utter.lang = "en-US";
+    if (enVoice) utter.voice = enVoice;
+    utter.rate = 0.82;
+    utter.pitch = 1.05;
+    window.speechSynthesis.speak(utter);
+  }
+
   window.onload = async () => {
     await loadUserEduStatus();
   };
@@ -269,16 +306,6 @@
       }
     }
     document.getElementById("streak-strip").innerHTML = html;
-  }
-
-  function speakEnglish(text) {
-    if (!("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
-    const utter = new SpeechSynthesisUtterance(text);
-    utter.lang = "en-US";
-    utter.rate = 0.85;
-    utter.pitch = 1.05;
-    window.speechSynthesis.speak(utter);
   }
 
   function backToEduMenu() {
@@ -354,7 +381,7 @@
     const reviewHtml = currentQuestion.isReview ? `<div class="review-tag">🔁 다시 도전하는 복습 문제!</div><br>` : "";
 
     if (currentMode === "alphabet") {
-      // 1. 알파벳 모드: 화면을 가리고 발음 소리만 들려줌 + 3개 보기
+      // 1. 알파벳 모드: 화면을 가리고 순수 알파벳 소리만 들려줌 + 3개 보기
       const target = currentQuestion.data;
       stage.innerHTML = `
         ${reviewHtml}
@@ -403,7 +430,8 @@
   function replayCurrentSound() {
     if (!currentQuestion) return;
     if (currentMode === "alphabet") {
-      speakEnglish(currentQuestion.data.u);
+      const letter = currentQuestion.data.u;
+      speakEnglish(ALPHA_PHONIC_NAME[letter] || letter.toLowerCase());
     } else {
       speakEnglish(currentQuestion.data.en);
     }
@@ -419,28 +447,20 @@
       btnEl.classList.add("correct");
 
       if (!missedThisQuestion) {
-        // 한 번에 맞힌 경우에만 10문제 카운트에 인정
         passedCount += 1;
         updateProgressUI();
         fb.style.color = "#69F0AE";
         fb.innerText = `⭕ 정답입니다! (${passedCount}/${TARGET_PASS_COUNT} 통과)`;
       } else {
-        // 틀린 적이 있는 문제는 2문제 뒤에 복습으로 다시 출제되도록 큐에 삽입
         const insertIdx = Math.min(2, questionQueue.length);
         questionQueue.splice(insertIdx, 0, { data: currentQuestion.data, isReview: true });
         fb.style.color = "#FFD54F";
         fb.innerText = "👍 맞혔어요! 한 번 틀렸던 문제라 잠시 후 복습으로 다시 나와요.";
       }
 
-      if (currentMode === "alphabet") {
-        speakEnglish(`${currentQuestion.data.u}, ${currentQuestion.data.word}`);
-      } else {
-        speakEnglish(currentQuestion.data.en);
-      }
-
+      replayCurrentSound();
       setTimeout(loadNextQuestion, 1150);
     } else {
-      // 틀리면 다시 시도하도록 유도하고 이번 문제 실패 플래그 기록
       missedThisQuestion = true;
       btnEl.classList.add("wrong");
       btnEl.disabled = true;
