@@ -3,277 +3,364 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<title>📚 초등 영어 학습 센터</title>
+<title>🌟 팡팡 키즈 영어 놀이터</title>
 <script src="/static/word_data.js"></script>
 <style>
   * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
   body {
     margin: 0; padding: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background: #0B1E33; color: #FFFFFF; min-height: 100vh;
+    font-family: "Pretendard", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Nanum Gothic", sans-serif;
+    background: linear-gradient(180deg, #E0F2FE 0%, #FEF3C7 100%);
+    color: #1E293B; min-height: 100vh;
   }
-  .container { max-width: 680px; margin: 0 auto; padding: 12px; }
-  .panel {
-    background: rgba(13, 43, 82, 0.9);
-    border: 1px solid rgba(255, 255, 255, 0.2);
-    border-radius: 14px; padding: 16px; margin-bottom: 12px;
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.45);
-  }
-  button {
-    padding: 11px 16px; border: none; border-radius: 10px;
-    font-size: 14px; font-weight: bold; cursor: pointer;
-    transition: transform 0.1s ease, opacity 0.15s;
-  }
-  button:active { transform: scale(0.96); }
-  button:disabled { opacity: 0.55; cursor: default; transform: none; }
-  .btn-home { background: #FFD54F; color: #111; }
-  .btn-back { background: #37474F; color: #fff; }
-  .btn-primary { background: #FFD54F; color: #111; width: 100%; font-size: 16px; }
+  .container { max-width: 640px; margin: 0 auto; padding: 14px; }
 
-  /* 상단 헤더 및 연속 학습일(스트릭) 트래커 */
-  .topbar {
-    display: flex; justify-content: space-between; align-items: center;
-    margin-bottom: 12px;
+  /* 상단 헤더 & 별 스티커 보드 */
+  .top-panel {
+    background: #FFFFFF;
+    border-radius: 20px;
+    padding: 14px 18px;
+    box-shadow: 0 8px 20px rgba(14, 165, 233, 0.12);
+    border: 3px solid #BAE6FD;
+    margin-bottom: 14px;
   }
-  .streak-strip {
-    display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px;
+  .header-bar {
+    display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px;
   }
-  .day-pill {
-    flex: 1; min-width: 54px;
-    background: rgba(255, 255, 255, 0.08);
-    border: 1.5px solid rgba(255, 255, 255, 0.2);
-    border-radius: 10px; padding: 8px 4px;
-    text-align: center; font-size: 12px; color: #B0BEC5;
+  .app-title {
+    font-size: 20px; font-weight: 900; color: #0284C7; display: flex; align-items: center; gap: 6px;
   }
-  .day-pill.done {
-    background: linear-gradient(145deg, #E65100 0%, #BF360C 100%);
-    border-color: #FFD54F; color: #FFFFFF; font-weight: 900;
-    box-shadow: 0 0 12px rgba(255, 152, 0, 0.55);
+  .user-badge {
+    font-size: 13px; font-weight: 800; color: #F59E0B; background: #FEF3C7;
+    padding: 4px 10px; border-radius: 20px; display: inline-block;
   }
-  .day-pill.today-target {
-    border: 2px dashed #FFD54F; color: #FFD54F; font-weight: bold;
+  .home-btn {
+    background: #F1F5F9; border: 2px solid #CBD5E1; border-radius: 12px;
+    padding: 6px 12px; font-size: 13px; font-weight: 800; color: #475569; cursor: pointer;
   }
-  .day-fire { font-size: 16px; display: block; margin-top: 2px; }
+  .home-btn:active { transform: scale(0.95); }
 
-  /* 모드 선택 카드 (알파벳 / 영단어) */
-  .mode-grid {
-    display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 10px;
+  /* 별 스티커판 (10개) */
+  .star-board {
+    background: #F8FAFC; border: 2px dashed #93C5FD; border-radius: 16px;
+    padding: 10px 12px; display: flex; justify-content: space-between; align-items: center;
   }
-  .mode-card {
-    aspect-ratio: 1 / 1.05; border-radius: 18px; padding: 18px 12px;
-    display: flex; flex-direction: column; justify-content: center; align-items: center;
-    text-align: center; cursor: pointer;
-    border: 3px solid rgba(255, 213, 79, 0.55);
-    box-shadow: 0 8px 20px rgba(0, 0, 0, 0.5);
-    transition: transform 0.14s ease, border-color 0.15s;
+  .star-slot {
+    width: 32px; height: 32px; border-radius: 50%; background: #E2E8F0;
+    display: flex; justify-content: center; align-items: center; font-size: 18px;
+    transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1), background 0.3s;
   }
-  .mode-card:active, .mode-card:hover { transform: translateY(-4px); border-color: #FFD54F; }
-  .card-alpha { background: linear-gradient(145deg, #1565C0 0%, #0A2545 100%); }
-  .card-words { background: linear-gradient(145deg, #00838F 0%, #00363A 100%); }
-  .mode-icon { font-size: 46px; margin-bottom: 10px; }
-  .mode-title { font-size: 19px; font-weight: 900; color: #FFD54F; margin-bottom: 6px; }
-  .mode-desc { font-size: 12px; color: #E3F2FD; line-height: 1.4; }
-
-  /* 진행률 바 */
-  .progress-wrap {
-    background: rgba(0, 0, 0, 0.4); border-radius: 20px; height: 14px;
-    overflow: hidden; margin: 8px 0 14px 0; border: 1px solid rgba(255,255,255,0.2);
+  .star-slot.filled {
+    background: #FEF08A; box-shadow: 0 0 12px rgba(250, 204, 21, 0.7);
+    transform: scale(1.15); animation: starPop 0.4s ease;
   }
-  .progress-fill {
-    height: 100%; width: 0%;
-    background: linear-gradient(90deg, #00E676, #FFD54F);
-    transition: width 0.25s ease;
+  @keyframes starPop {
+    0% { transform: scale(0.6); }
+    70% { transform: scale(1.3); }
+    100% { transform: scale(1.15); }
   }
 
-  /* 문제 출제 스테이지 */
-  .question-stage {
-    background: rgba(0, 0, 0, 0.35);
-    border: 2px solid rgba(255, 213, 79, 0.6);
-    border-radius: 16px; padding: 22px 14px;
-    text-align: center; margin-bottom: 14px;
+  /* 메인 메뉴 카드 */
+  .menu-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 8px;
   }
-  .speaker-btn {
-    width: 88px; height: 88px; border-radius: 50%;
-    background: radial-gradient(circle at 30% 30%, #4FC3F7, #0277BD);
-    border: 4px solid #E1F5FE; color: #fff;
-    font-size: 40px; display: inline-flex; justify-content: center; align-items: center;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.6);
-    margin: 6px 0;
+  .menu-card {
+    border-radius: 22px; padding: 20px 14px;
+    display: flex; flex-direction: column; align-items: center; text-align: center;
+    cursor: pointer; box-shadow: 0 8px 18px rgba(0,0,0,0.06);
+    border: 3px solid transparent; transition: transform 0.15s ease, box-shadow 0.15s;
   }
-  .speaker-btn:active { transform: scale(0.92); }
+  .menu-card:active { transform: scale(0.96); }
+  .card-explore {
+    background: linear-gradient(135deg, #FEF08A 0%, #FDE047 100%);
+    border-color: #FACC15;
+  }
+  .card-quiz-pic {
+    background: linear-gradient(135deg, #BAE6FD 0%, #7DD3FC 100%);
+    border-color: #38BDF8;
+  }
+  .card-quiz-pair {
+    background: linear-gradient(135deg, #FED7AA 0%, #FDBA74 100%);
+    border-color: #FB923C;
+  }
+  .card-quiz-word {
+    background: linear-gradient(135deg, #BBF7D0 0%, #86EFAC 100%);
+    border-color: #4ADE80;
+  }
+  .menu-icon { font-size: 48px; margin-bottom: 8px; filter: drop-shadow(0 4px 6px rgba(0,0,0,0.1)); }
+  .menu-title { font-size: 18px; font-weight: 900; color: #1E293B; margin-bottom: 4px; }
+  .menu-desc { font-size: 12px; font-weight: 700; color: #475569; line-height: 1.35; }
 
-  .word-picture { font-size: 68px; line-height: 1.1; margin: 4px 0; }
-  .review-tag {
-    display: inline-block; background: #FF6F00; color: #fff;
-    font-size: 11px; font-weight: 900; padding: 3px 9px; border-radius: 12px;
-    margin-bottom: 6px;
+  /* 1. 알파벳 놀이터 (사운드 도감) */
+  .soundboard-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+    gap: 10px; margin-top: 10px; max-height: 65vh; overflow-y: auto; padding: 4px;
+  }
+  .alpha-tile {
+    background: #FFFFFF; border: 3px solid #E2E8F0; border-radius: 18px;
+    padding: 10px 4px; text-align: center; cursor: pointer;
+    box-shadow: 0 4px 10px rgba(0,0,0,0.05);
+    transition: transform 0.15s cubic-bezier(0.34, 1.56, 0.64, 1), border-color 0.15s;
+  }
+  .alpha-tile:active { transform: scale(1.18); border-color: #F59E0B; background: #FFFBEB; }
+  .tile-letters { font-size: 20px; font-weight: 900; color: #0284C7; }
+  .tile-emoji { font-size: 30px; margin: 2px 0; }
+  .tile-word { font-size: 11px; font-weight: 800; color: #64748B; }
+
+  /* 2. 퀴즈 스테이지 */
+  .stage-box {
+    background: #FFFFFF; border-radius: 24px; padding: 22px 16px;
+    border: 3px solid #BAE6FD; box-shadow: 0 10px 24px rgba(14, 165, 233, 0.12);
+    text-align: center; margin-bottom: 16px; position: relative;
+  }
+  .stage-guide {
+    font-size: 15px; font-weight: 800; color: #0284C7; margin-bottom: 10px;
+  }
+  .target-bubble {
+    display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
+    background: #F0F9FF; border: 3px solid #38BDF8; border-radius: 24px;
+    padding: 14px 28px; margin: 6px 0; cursor: pointer;
+    transition: transform 0.15s ease;
+  }
+  .target-bubble:active { transform: scale(0.95); }
+  .target-emoji { font-size: 72px; line-height: 1.1; filter: drop-shadow(0 6px 10px rgba(0,0,0,0.12)); }
+  .target-word { font-size: 24px; font-weight: 900; color: #0F172A; margin-top: 4px; }
+  .target-hint { font-size: 13px; font-weight: 700; color: #0284C7; margin-top: 2px; }
+
+  .sound-btn {
+    width: 58px; height: 58px; border-radius: 50%;
+    background: #38BDF8; border: 3px solid #FFFFFF; color: #FFFFFF;
+    font-size: 26px; display: inline-flex; justify-content: center; align-items: center;
+    box-shadow: 0 4px 12px rgba(56, 189, 248, 0.45); cursor: pointer; margin-top: 8px;
+  }
+  .sound-btn:active { transform: scale(0.92); }
+
+  /* 보기 버튼 */
+  .choices-grid { display: grid; gap: 12px; }
+  .choices-3 { grid-template-columns: repeat(3, 1fr); }
+  .choices-2 { grid-template-columns: 1fr 1fr; }
+  .choice-card {
+    background: #FFFFFF; border: 3px solid #CBD5E1; border-radius: 20px;
+    padding: 16px 8px; text-align: center; font-size: 28px; font-weight: 900;
+    color: #1E293B; box-shadow: 0 6px 14px rgba(0,0,0,0.06);
+    cursor: pointer; transition: transform 0.12s ease, border-color 0.15s, background 0.15s;
+  }
+  .choice-card:active { transform: scale(0.95); }
+  .choice-card.correct-anim {
+    background: #DCFCE7 !important; border-color: #22C55E !important; color: #15803D !important;
+    transform: scale(1.06);
+  }
+  .choice-card.hint-shake {
+    animation: gentleWiggle 0.6s ease infinite alternate;
+    border-color: #F59E0B !important; background: #FEF3C7 !important;
+  }
+  @keyframes gentleWiggle {
+    0% { transform: scale(1) rotate(-2deg); }
+    100% { transform: scale(1.05) rotate(2deg); }
   }
 
-  /* 보기 버튼 (알파벳 3개 / 영단어 2개) */
-  .choices-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
-  .choices-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-  .choice-btn {
-    background: #1565C0; border: 2.5px solid rgba(255, 255, 255, 0.35);
-    color: #FFFFFF; padding: 18px 8px; border-radius: 14px;
-    font-size: 24px; font-weight: 900;
-    box-shadow: 0 4px 10px rgba(0, 0, 0, 0.45);
+  /* 피드백 메시지 */
+  .feedback-msg {
+    min-height: 32px; font-size: 16px; font-weight: 900; text-align: center;
+    margin-bottom: 10px; color: #0284C7;
   }
-  .choice-btn.correct { background: #2E7D32; border-color: #69F0AE; }
-  .choice-btn.wrong { background: #C62828; border-color: #FF8A80; }
 
-  /* 영단어 카테고리 칩 */
-  .cat-chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 8px; margin-bottom: 10px; }
-  .cat-chip {
-    background: rgba(255, 255, 255, 0.12); color: #E3F2FD;
-    padding: 7px 12px; border-radius: 20px; font-size: 12px; font-weight: bold;
-    white-space: nowrap; cursor: pointer;
+  /* 완료 축하 화면 */
+  .celebrate-box {
+    background: #FFFFFF; border-radius: 24px; padding: 32px 18px; text-align: center;
+    border: 4px solid #FCD34D; box-shadow: 0 12px 30px rgba(245, 158, 11, 0.2);
   }
-  .cat-chip.active { background: #FFD54F; color: #111; }
-
-  /* 학습 완료 축하 화면 */
-  .complete-box {
-    text-align: center; padding: 24px 12px;
+  .action-btn {
+    width: 100%; padding: 14px 20px; border-radius: 16px; border: none;
+    font-size: 17px; font-weight: 900; cursor: pointer; margin-top: 10px;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.1);
   }
+  .action-btn:active { transform: scale(0.97); }
+  .btn-yellow { background: #FACC15; color: #78350F; }
+  .btn-blue { background: #38BDF8; color: #0C4A6E; }
 </style>
 </head>
 <body>
 <div class="container">
-  <!-- 상단 고정: 학습자 정보 + 연속 학습일(불꽃) 트래커 -->
-  <div class="panel">
-    <div class="topbar">
+  <!-- 상단 패널: 타이틀 + 10개 별 모으기 판 -->
+  <div class="top-panel">
+    <div class="header-bar">
+      <div class="app-title">
+        <span>🌟</span> 팡팡 영어 놀이터
+      </div>
       <div>
-        <div style="font-size:17px; font-weight:900; color:#FFD54F;">📚 초등 1학년 영어 학습</div>
-        <div style="font-size:12px; color:#BBDEFB; margin-top:2px;">
-          학습자: <b id="edu-uid"></b> · <span id="today-status-text">오늘 10문제를 통과해 불꽃을 켜보세요!</span>
-        </div>
+        <span class="user-badge" id="edu-uid">공주님</span>
+        <button class="home-btn" onclick="backToMenu()">🏠 메뉴</button>
       </div>
-      <button class="btn-home" onclick="location.href='/'">🏠 홈으로</button>
     </div>
-
-    <div class="streak-strip" id="streak-strip"></div>
+    <div class="star-board" id="star-board"></div>
   </div>
 
-  <!-- 1. 영어 학습 종목 선택 화면 (알파벳 / 영단어) -->
-  <div id="screen-menu" class="panel">
-    <h3 style="text-align:center; margin-bottom:4px;">어떤 공부를 시작할까요?</h3>
-    <div style="text-align:center; font-size:12px; color:#A5D6A7; margin-bottom:10px;">
-      한 번에 맞힌 문제만 인정되어 총 10문제를 통과하면 오늘 학습 완료!
+  <!-- 1. 메인 메뉴 화면 -->
+  <div id="screen-menu">
+    <div style="text-align:center; margin-bottom:12px;">
+      <h2 style="margin:4px 0; color:#0369A1; font-size:20px;">어떤 재미있는 놀이를 할까요?</h2>
+      <div style="font-size:13px; font-weight:700; color:#64748B;">별 10개를 모으면 멋진 왕관을 선물해 드려요! 👑</div>
     </div>
-    <div class="mode-grid">
-      <div class="mode-card card-alpha" onclick="startQuizMode('alphabet')">
-        <div class="mode-icon">🔤</div>
-        <div class="mode-title">알파벳</div>
-        <div class="mode-desc">발음 소리만 듣고<br>3개 보기 중 알파벳 찾기</div>
+
+    <div class="menu-grid">
+      <div class="menu-card card-explore" onclick="startPlayMode('explore')">
+        <div class="menu-icon">🔤</div>
+        <div class="menu-title">알파벳 놀이터</div>
+        <div class="menu-desc">글자를 콕콕 누르면<br>그림과 소리가 팡팡!</div>
       </div>
-      <div class="mode-card card-words" onclick="startQuizMode('words')">
-        <div class="mode-icon">🖼️</div>
-        <div class="mode-title">영단어</div>
-        <div class="mode-desc">그림과 발음을 보고<br>2개 보기 중 영단어 고르기</div>
+      <div class="menu-card card-quiz-pic" onclick="startPlayMode('pic_letter')">
+        <div class="menu-icon">🍎</div>
+        <div class="menu-title">첫 글자 찾기</div>
+        <div class="menu-desc">사과 Apple을 보고<br>첫 글자 [A] 찾기!</div>
+      </div>
+      <div class="menu-card card-quiz-pair" onclick="startPlayMode('pair_match')">
+        <div class="menu-icon">🐣</div>
+        <div class="menu-title">엄마와 아기 글자</div>
+        <div class="menu-desc">엄마 [A]의 짝꿍<br>아기 [a]를 찾아줘요!</div>
+      </div>
+      <div class="menu-card card-quiz-word" onclick="startPlayMode('word_quiz')">
+        <div class="menu-icon">🖼️</div>
+        <div class="menu-title">그림 단어 맞추기</div>
+        <div class="menu-desc">귀여운 그림을 보고<br>알맞은 단어 쏙쏙!</div>
       </div>
     </div>
   </div>
 
-  <!-- 2. 알파벳 / 영단어 10문제 학습 화면 -->
-  <div id="screen-quiz" class="panel" style="display:none;">
-    <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px;">
-      <button class="btn-back" style="padding:6px 12px; font-size:12px;" onclick="backToEduMenu()">⬅️ 메뉴로</button>
-      <div style="font-size:14px; font-weight:900; color:#FFD54F;" id="quiz-progress-label">통과: 0 / 10 문제</div>
+  <!-- 2. 모드 1: 알파벳 사운드 놀이터 (학습 도감) -->
+  <div id="screen-explore" style="display:none;">
+    <div style="background:#FFFFFF; border-radius:18px; padding:12px; border:2px solid #BAE6FD; margin-bottom:10px; text-align:center;">
+      <div style="font-size:15px; font-weight:800; color:#0284C7;">알파벳을 누르면 예쁜 소리가 나요! 🎵</div>
     </div>
-
-    <div class="progress-wrap">
-      <div class="progress-fill" id="quiz-progress-bar"></div>
-    </div>
-
-    <!-- 영단어 모드일 때만 카테고리(전체 랜덤 포함) 표시 -->
-    <div id="word-cat-bar" class="cat-chips" style="display:none;"></div>
-
-    <div class="question-stage" id="question-stage"></div>
-
-    <div id="quiz-feedback" style="min-height:24px; text-align:center; font-size:14px; font-weight:bold; margin-bottom:10px;"></div>
-
-    <div id="quiz-choices"></div>
+    <div class="soundboard-grid" id="soundboard-grid"></div>
   </div>
 
-  <!-- 3. 10문제 통과 학습 완료 화면 -->
-  <div id="screen-complete" class="panel" style="display:none;">
-    <div class="complete-box">
-      <div style="font-size:64px;">🎉🔥</div>
-      <h2 style="color:#FFD54F; margin:8px 0;">학습 완료! 참 잘했어요!</h2>
-      <div id="complete-desc" style="font-size:14px; color:#E3F2FD; line-height:1.6; margin-bottom:18px;"></div>
-      <div style="display:flex; gap:10px;">
-        <button class="btn-primary" style="flex:1;" onclick="backToEduMenu()">📚 다른 학습 계속하기</button>
-        <button class="btn-home" style="flex:1;" onclick="location.href='/'">🎮 게임하러 가기</button>
+  <!-- 3. 모드 2, 3, 4: 퀴즈 스테이지 -->
+  <div id="screen-quiz" style="display:none;">
+    <div class="stage-box">
+      <div class="stage-guide" id="quiz-guide">문제를 잘 듣고 골라보세요!</div>
+      <div id="stage-body"></div>
+      <div>
+        <button class="sound-btn" onclick="replaySound()">🔊</button>
       </div>
+    </div>
+    <div class="feedback-msg" id="feedback-msg"></div>
+    <div class="choices-grid" id="choices-grid"></div>
+  </div>
+
+  <!-- 4. 별 10개 달성 완료 축하 화면 -->
+  <div id="screen-complete" style="display:none;">
+    <div class="celebrate-box">
+      <div style="font-size:72px; animation:starPop 0.8s infinite alternate;">👑🌟🎉</div>
+      <h2 style="font-size:24px; color:#D97706; margin:8px 0;">우와! 별 10개 모두 모았어요!</h2>
+      <p style="font-size:15px; font-weight:800; color:#475569; line-height:1.5;">
+        오늘 영어 공부 최고로 잘했어요!<br>우리 공주님 진짜 똑똑하고 대단해요! 💖
+      </p>
+      <button class="action-btn btn-yellow" onclick="backToMenu()">🎈 다른 놀이 또 하기</button>
+      <button class="action-btn btn-blue" onclick="location.href='/'">🏠 홈으로 가기</button>
     </div>
   </div>
 </div>
 
 <script>
-  const currentUser = localStorage.getItem("gostop_uid");
-  if (!currentUser) location.href = "/";
-  document.getElementById("edu-uid").innerText = currentUser + "님";
+  // 1. 7세 눈높이 맞춤 26개 알파벳 + 대표 단어 + 이모지 사전
+  const KIDS_ALPHABET = [
+    { u: "A", l: "a", word: "Apple", kr: "사과", emoji: "🍎", phonics: "애! 애! Apple" },
+    { u: "B", l: "b", word: "Banana", kr: "바나나", emoji: "🍌", phonics: "브! 브! Banana" },
+    { u: "C", l: "c", word: "Cat", kr: "고양이", emoji: "🐱", phonics: "크! 크! Cat" },
+    { u: "D", l: "d", word: "Dog", kr: "강아지", emoji: "🐶", phonics: "드! 드! Dog" },
+    { u: "E", l: "e", word: "Egg", kr: "달걀", emoji: "🥚", phonics: "에! 에! Egg" },
+    { u: "F", l: "f", word: "Fish", kr: "물고기", emoji: "🐟", phonics: "프! 프! Fish" },
+    { u: "G", l: "g", word: "Grape", kr: "포도", emoji: "🍇", phonics: "그! 그! Grape" },
+    { u: "H", l: "h", word: "Hat", kr: "모자", emoji: "👒", phonics: "흐! 흐! Hat" },
+    { u: "I", l: "i", word: "Ice cream", kr: "아이스크림", emoji: "🍦", phonics: "이! 이! Ice cream" },
+    { u: "J", l: "j", word: "Juice", kr: "주스", emoji: "🧃", phonics: "즈! 즈! Juice" },
+    { u: "K", l: "k", word: "King", kr: "왕", emoji: "👑", phonics: "크! 크! King" },
+    { u: "L", l: "l", word: "Lion", kr: "사자", emoji: "🦁", phonics: "르! 르! Lion" },
+    { u: "M", l: "m", word: "Monkey", kr: "원숭이", emoji: "🐵", phonics: "므! 므! Monkey" },
+    { u: "N", l: "n", word: "Nest", kr: "새둥지", emoji: "🪺", phonics: "느! 느! Nest" },
+    { u: "O", l: "o", word: "Orange", kr: "오렌지", emoji: "🍊", phonics: "아! 아! Orange" },
+    { u: "P", l: "p", word: "Panda", kr: "판다", emoji: "🐼", phonics: "프! 프! Panda" },
+    { u: "Q", l: "q", word: "Queen", kr: "여왕", emoji: "👸", phonics: "콰! 콰! Queen" },
+    { u: "R", l: "r", word: "Rabbit", kr: "토끼", emoji: "🐰", phonics: "르! 르! Rabbit" },
+    { u: "S", l: "s", word: "Sun", kr: "태양", emoji: "☀️", phonics: "스! 스! Sun" },
+    { u: "T", l: "t", word: "Tiger", kr: "호랑이", emoji: "🐯", phonics: "트! 트! Tiger" },
+    { u: "U", l: "u", word: "Umbrella", kr: "우산", emoji: "☂️", phonics: "어! 어! Umbrella" },
+    { u: "V", l: "v", word: "Violin", kr: "바이올린", emoji: "🎻", phonics: "브! 브! Violin" },
+    { u: "W", l: "w", word: "Watermelon", kr: "수박", emoji: "🍉", phonics: "워! 워! Watermelon" },
+    { u: "X", l: "x", word: "X-mas", kr: "크리스마스", emoji: "🎄", phonics: "크스! X-mas" },
+    { u: "Y", l: "y", word: "Yellow", kr: "노랑", emoji: "💛", phonics: "이! 이! Yellow" },
+    { u: "Z", l: "z", word: "Zebra", kr: "얼룩말", emoji: "🦓", phonics: "즈! 즈! Zebra" }
+  ];
 
-  const GRADE_DATA = EDU_CURRICULUM.grade1;
-  const TARGET_PASS_COUNT = 10;
-
-  let userStreak = 0;
-  let completedToday = false;
-
-  // 퀴즈 상태 관리 (한 번에 맞힌 문제만 카운트, 틀리면 복습 큐에 재삽입)
-  let currentMode = "alphabet"; // "alphabet" | "words"
-  let selectedWordCat = "🎲 전체 랜덤";
-  let passedCount = 0;
-  let questionQueue = [];
-  let currentQuestion = null;
-  let missedThisQuestion = false;
-  let choiceLocked = false;
-
-  // 모든 브라우저에서 100% 정확한 알파벳 이름(에이~지)만 발음하도록 매핑
-  const ALPHA_PHONIC_NAME = {
-    A: "eh-ee!",   // "A!"는 일부 기기에서 관사 '어!'로 읽히므로 "ei!"가 가장 정확함
-    B: "B!",
-    C: "C!",
-    D: "D!",
-    E: "E!",
-    F: "F!",
-    G: "gee!",  // 앞음절 잘림 방지 + "G!"보다 '쥐' 발음이 선명함
-    H: "aitch!",
-    I: "I!",
-    J: "J!",
-    K: "K!",
-    L: "L!",
-    M: "M!",
-    N: "N!",
-    O: "O!",
-    P: "P!",
-    Q: "Q!",
-    R: "are!",
-    S: "S!",
-    T: "T!",
-    U: "U!",
-    V: "V!",
-    W: "double you!",
-    X: "X!",
-    Y: "why!",
-    Z: "zee!"   // 영국식 "제드" 대신 미국식 "지"로 통일
-  };
- function speakEnglish(text) {
-    if (!("speechSynthesis" in window)) return;
-    window.speechSynthesis.cancel();
-    if (!enVoice) loadEnglishVoice();
-
-    // 앞쪽 0.05초 음성 잘림(C처럼 들리는 현상) 방지를 위해 앞에 짧은 쉼표 패딩 추가
-    const utter = new SpeechSynthesisUtterance(", " + text);
-    utter.lang = "en-US";
-    if (enVoice) utter.voice = enVoice;
-    utter.rate = 0.80;
-    utter.pitch = 1.05;
-    window.speechSynthesis.speak(utter);
+  // 사용자 정보 (미설정 시 기본 이름)
+  const savedUser = localStorage.getItem("gostop_uid");
+  if (savedUser) {
+    document.getElementById("edu-uid").innerText = savedUser + " 공주님";
   }
 
-  // 기기 내장 영어(en-US) 원어민 음성 자동 탐색
+  // 별 수집 현황 (10개 목표)
+  let collectedStars = 0;
+  const TARGET_STARS = 10;
+
+  function renderStars() {
+    let html = "";
+    for (let i = 1; i <= TARGET_STARS; i++) {
+      if (i <= collectedStars) {
+        html += `<div class="star-slot filled">⭐</div>`;
+      } else {
+        html += `<div class="star-slot">☆</div>`;
+      }
+    }
+    document.getElementById("star-board").innerHTML = html;
+  }
+  renderStars();
+
+  // 2. Web Audio API로 딩동댕 & 부드러운 효과음 합성
+  let audioCtx = null;
+  function playSoundEffect(type) {
+    try {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        audioCtx = new Ctx();
+      }
+      if (audioCtx.state === "suspended") audioCtx.resume();
+      const now = audioCtx.currentTime;
+
+    if (type === "dingdong") {
+      // 딩동댕 멜로디 (도 - 미 - 솔)
+      [523.25, 659.25, 783.99].forEach((freq, idx) => {
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.frequency.value = freq;
+        osc.type = "sine";
+        gain.gain.setValueAtTime(0.25, now + idx * 0.12);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.12 + 0.35);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start(now + idx * 0.12);
+        osc.stop(now + idx * 0.12 + 0.35);
+      });
+    } else if (type === "hint") {
+      // 부드러운 통통 소리
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.frequency.setValueAtTime(320, now);
+      osc.frequency.exponentialRampToValueAtTime(440, now + 0.15);
+      gain.gain.setValueAtTime(0.2, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start(now);
+      osc.stop(now + 0.2);
+    }
+    } catch (e) {}
+  }
+
+  // 3. Web Speech API 원어민 발음 재생
   let enVoice = null;
-  function loadEnglishVoice() {
+  function loadVoice() {
     if (!("speechSynthesis" in window)) return;
     const voices = window.speechSynthesis.getVoices();
     enVoice = voices.find(v => v.lang === "en-US" && v.name.includes("Google"))
@@ -282,251 +369,211 @@
            || null;
   }
   if ("speechSynthesis" in window) {
-    loadEnglishVoice();
-    window.speechSynthesis.onvoiceschanged = loadEnglishVoice;
+    loadVoice();
+    window.speechSynthesis.onvoiceschanged = loadVoice;
   }
 
-  function speakEnglish(text) {
+  function speakText(text) {
     if (!("speechSynthesis" in window)) return;
     window.speechSynthesis.cancel();
-    if (!enVoice) loadEnglishVoice();
-
-    const utter = new SpeechSynthesisUtterance(text);
+    if (!enVoice) loadVoice();
+    const utter = new SpeechSynthesisUtterance(", " + text);
     utter.lang = "en-US";
     if (enVoice) utter.voice = enVoice;
-    utter.rate = 0.82;
-    utter.pitch = 1.05;
+    utter.rate = 0.80; // 7세 아이를 위한 편안한 속도
+    utter.pitch = 1.15; // 밝고 친근한 톤
     window.speechSynthesis.speak(utter);
   }
 
-  window.onload = async () => {
-    await loadUserEduStatus();
-  };
-
-  async function loadUserEduStatus() {
-    try {
-      const res = await fetch(`/api/edu/${encodeURIComponent(currentUser)}`);
-      if (res.ok) {
-        const data = await res.json();
-        userStreak = data.streak || 0;
-        completedToday = Boolean(data.completed_today);
-      }
-    } catch (e) {}
-    renderStreakStrip();
-  }
-
-  // 상단 1일 ~ 7일(또는 그 이상) 연속 학습일 및 불꽃 표시
-  function renderStreakStrip() {
-    const statusTxt = document.getElementById("today-status-text");
-    if (completedToday) {
-      statusTxt.innerHTML = `<span style="color:#69F0AE; font-weight:bold;">🔥 오늘 학습 완료! (${userStreak}일 연속 달성 중)</span>`;
-    } else if (userStreak > 0) {
-      statusTxt.innerHTML = `<span style="color:#FFD54F;">오늘 완료하면 <b>${userStreak + 1}일 연속</b> 불꽃 달성!</span>`;
-    } else {
-      statusTxt.innerText = "오늘 10문제를 통과해 1일차 불꽃을 켜보세요!";
-    }
-
-    const totalSlots = Math.max(7, userStreak + 1);
-    const startDay = totalSlots > 7 ? totalSlots - 6 : 1;
-    let html = "";
-
-    for (let d = startDay; d <= startDay + 6; d++) {
-      if (d <= userStreak) {
-        html += `<div class="day-pill done">${d}일<span class="day-fire">🔥</span></div>`;
-      } else if (d === userStreak + 1 && !completedToday) {
-        html += `<div class="day-pill today-target">${d}일<span class="day-fire">🎯</span></div>`;
-      } else {
-        html += `<div class="day-pill">${d}일<span class="day-fire" style="opacity:0.25;">🔥</span></div>`;
-      }
-    }
-    document.getElementById("streak-strip").innerHTML = html;
-  }
-
-  function backToEduMenu() {
+  // 4. 모드 전환 및 사운드보드 렌더링
+  function backToMenu() {
     if ("speechSynthesis" in window) window.speechSynthesis.cancel();
     document.getElementById("screen-menu").style.display = "block";
+    document.getElementById("screen-explore").style.display = "none";
     document.getElementById("screen-quiz").style.display = "none";
     document.getElementById("screen-complete").style.display = "none";
-    renderStreakStrip();
   }
 
-  function buildWordPool() {
-    if (selectedWordCat === "🎲 전체 랜덤") {
-      return Object.values(GRADE_DATA.wordCategories).flat();
-    }
-    return GRADE_DATA.wordCategories[selectedWordCat] || [];
+  function buildSoundBoard() {
+    const grid = document.getElementById("soundboard-grid");
+    grid.innerHTML = KIDS_ALPHABET.map(item => `
+      <div class="alpha-tile" onclick="playTileSound('${item.u}', '${item.word}')">
+        <div class="tile-letters">${item.u} ${item.l}</div>
+        <div class="tile-emoji">${item.emoji}</div>
+        <div class="tile-word">${item.word}</div>
+      </div>
+    `).join("");
+  }
+  buildSoundBoard();
+
+  function playTileSound(letter, word) {
+    playSoundEffect("hint");
+    speakText(`${letter}! ${word}!`);
   }
 
-  function startQuizMode(mode) {
-    currentMode = mode;
-    passedCount = 0;
+  // 5. 퀴즈 상태 관리
+  let currentPlayMode = "pic_letter"; // "explore" | "pic_letter" | "pair_match" | "word_quiz"
+  let currentTargetItem = null;
+  let currentAnswerVal = null;
+  let quizLocked = false;
+
+  function startPlayMode(mode) {
+    currentPlayMode = mode;
     document.getElementById("screen-menu").style.display = "none";
-    document.getElementById("screen-complete").style.display = "none";
-    document.getElementById("screen-quiz").style.display = "block";
 
-    const catBar = document.getElementById("word-cat-bar");
-    if (mode === "words") {
-      catBar.style.display = "flex";
-      const cats = ["🎲 전체 랜덤", ...Object.keys(GRADE_DATA.wordCategories)];
-      catBar.innerHTML = cats.map(c => `
-        <div class="cat-chip ${c === selectedWordCat ? 'active' : ''}" onclick="changeWordCategory('${c}')">${c}</div>
-      `).join("");
-      const pool = [...buildWordPool()].sort(() => Math.random() - 0.5);
-      questionQueue = pool.map(item => ({ data: item, isReview: false }));
+    if (mode === "explore") {
+      document.getElementById("screen-explore").style.display = "block";
     } else {
-      catBar.style.display = "none";
-      const pool = [...GRADE_DATA.alphabet].sort(() => Math.random() - 0.5);
-      questionQueue = pool.map(item => ({ data: item, isReview: false }));
+      document.getElementById("screen-quiz").style.display = "block";
+      loadNextQuiz();
     }
-
-    updateProgressUI();
-    loadNextQuestion();
   }
 
-  function changeWordCategory(cat) {
-    selectedWordCat = cat;
-    startQuizMode("words");
-  }
-
-  function updateProgressUI() {
-    document.getElementById("quiz-progress-label").innerText = `통과: ${passedCount} / ${TARGET_PASS_COUNT} 문제`;
-    const pct = Math.min(100, Math.round((passedCount / TARGET_PASS_COUNT) * 100));
-    document.getElementById("quiz-progress-bar").style.width = `${pct}%`;
-  }
-
-  function loadNextQuestion() {
-    if (passedCount >= TARGET_PASS_COUNT) {
-      finishLearningSession();
+  function loadNextQuiz() {
+    if (collectedStars >= TARGET_STARS) {
+      finishCelebration();
       return;
     }
 
-    if (questionQueue.length === 0) {
-      const basePool = currentMode === "alphabet" ? GRADE_DATA.alphabet : buildWordPool();
-      questionQueue = [...basePool].sort(() => Math.random() - 0.5).map(d => ({ data: d, isReview: false }));
-    }
+    quizLocked = false;
+    document.getElementById("feedback-msg").innerText = "";
+    const guideEl = document.getElementById("quiz-guide");
+    const stageBody = document.getElementById("stage-body");
+    const choicesDiv = document.getElementById("choices-grid");
 
-    currentQuestion = questionQueue.shift();
-    missedThisQuestion = false;
-    choiceLocked = false;
-    document.getElementById("quiz-feedback").innerText = "";
+    // 랜덤 대상 선택
+    const randomItem = KIDS_ALPHABET[Math.floor(Math.random() * KIDS_ALPHABET.length)];
+    currentTargetItem = randomItem;
 
-    const stage = document.getElementById("question-stage");
-    const choicesDiv = document.getElementById("quiz-choices");
-    const reviewHtml = currentQuestion.isReview ? `<div class="review-tag">🔁 다시 도전하는 복습 문제!</div><br>` : "";
-
-    if (currentMode === "alphabet") {
-      // 1. 알파벳 모드: 화면을 가리고 순수 알파벳 소리만 들려줌 + 3개 보기
-      const target = currentQuestion.data;
-      stage.innerHTML = `
-        ${reviewHtml}
-        <div style="font-size:13px; color:#81D4FA; margin-bottom:6px;">스피커를 눌러 소리를 듣고 알맞은 알파벳을 고르세요!</div>
-        <button class="speaker-btn" onclick="replayCurrentSound()">🔊</button>
-        <div style="font-size:12px; color:#B0BEC5; margin-top:4px;">(다시 들으려면 스피커 터치)</div>
+    if (currentPlayMode === "pic_letter") {
+      // 모드 2: 그림 보고 첫 글자 찾기
+      guideEl.innerText = `그림을 보고 첫 글자를 찾아보세요!`;
+      stageBody.innerHTML = `
+        <div class="target-bubble" onclick="replaySound()">
+          <div class="target-emoji">${randomItem.emoji}</div>
+          <div class="target-word">${randomItem.word}</div>
+          <div class="target-hint">${randomItem.kr}</div>
+        </div>
       `;
 
-      const distractors = GRADE_DATA.alphabet
-        .filter(a => a.u !== target.u)
+      currentAnswerVal = randomItem.u;
+      const distractors = KIDS_ALPHABET
+        .filter(a => a.u !== randomItem.u)
         .sort(() => Math.random() - 0.5)
         .slice(0, 2);
-      const options = [target, ...distractors].sort(() => Math.random() - 0.5);
+      const options = [randomItem, ...distractors].sort(() => Math.random() - 0.5);
 
-      choicesDiv.className = "choices-3";
+      choicesDiv.className = "choices-grid choices-3";
       choicesDiv.innerHTML = options.map(opt => `
-        <button class="choice-btn" onclick="handleChoice(this, '${opt.u}')">${opt.u} ${opt.l}</button>
+        <button class="choice-card" id="opt-${opt.u}" onclick="handleKidChoice(this, '${opt.u}')">${opt.u}</button>
       `).join("");
 
-      replayCurrentSound();
-    } else {
-      // 2. 영단어 모드: 그림 이미지 + 발음 소리 + 2개 보기
-      const target = currentQuestion.data;
-      const pool = buildWordPool();
-      stage.innerHTML = `
-        ${reviewHtml}
-        <div class="word-picture">${target.emoji}</div>
-        <div style="font-size:15px; font-weight:bold; color:#FFF9C4; margin-bottom:6px;">${target.kr}</div>
-        <button class="speaker-btn" style="width:64px; height:64px; font-size:28px;" onclick="replayCurrentSound()">🔊</button>
+      replaySound();
+
+    } else if (currentPlayMode === "pair_match") {
+      // 모드 3: 엄마 대문자 보고 아기 소문자 찾기
+      guideEl.innerText = `엄마 [ ${randomItem.u} ]의 짝꿍 아기 글자는?`;
+      stageBody.innerHTML = `
+        <div class="target-bubble" onclick="replaySound()">
+          <div style="font-size:72px; font-weight:900; color:#0284C7;">${randomItem.u}</div>
+          <div class="target-hint">${randomItem.emoji} ${randomItem.word}</div>
+        </div>
       `;
 
-      const distractor = pool
-        .filter(w => w.en !== target.en)
-        .sort(() => Math.random() - 0.5)[0];
-      const options = [target, distractor].sort(() => Math.random() - 0.5);
+      currentAnswerVal = randomItem.l;
+      const distractors = KIDS_ALPHABET
+        .filter(a => a.l !== randomItem.l)
+        .sort(() => Math.random() - 0.5)
+        .slice(0, 2);
+      const options = [randomItem, ...distractors].sort(() => Math.random() - 0.5);
 
-      choicesDiv.className = "choices-2";
+      choicesDiv.className = "choices-grid choices-3";
       choicesDiv.innerHTML = options.map(opt => `
-        <button class="choice-btn" style="font-size:20px;" onclick="handleChoice(this, '${opt.en}')">${opt.en}</button>
+        <button class="choice-card" id="opt-${opt.l}" onclick="handleKidChoice(this, '${opt.l}')">${opt.l}</button>
       `).join("");
 
-      replayCurrentSound();
+      replaySound();
+
+    } else if (currentPlayMode === "word_quiz") {
+      // 모드 4: 그림 보고 단어 맞추기 (2개 보기)
+      guideEl.innerText = `이 그림의 영어 이름은 무엇일까요?`;
+      stageBody.innerHTML = `
+        <div class="target-bubble" onclick="replaySound()">
+          <div class="target-emoji">${randomItem.emoji}</div>
+          <div class="target-hint" style="font-size:18px; font-weight:900; color:#0F172A;">${randomItem.kr}</div>
+        </div>
+      `;
+
+      currentAnswerVal = randomItem.word;
+      const distractor = KIDS_ALPHABET
+        .filter(a => a.word !== randomItem.word)
+        .sort(() => Math.random() - 0.5)[0];
+      const options = [randomItem, distractor].sort(() => Math.random() - 0.5);
+
+      choicesDiv.className = "choices-grid choices-2";
+      choicesDiv.innerHTML = options.map(opt => `
+        <button class="choice-card" style="font-size:20px;" id="opt-${opt.word.replace(/\s+/g, '_')}" onclick="handleKidChoice(this, '${opt.word}')">${opt.word}</button>
+      `).join("");
+
+      replaySound();
     }
   }
 
-  function replayCurrentSound() {
-    if (!currentQuestion) return;
-    if (currentMode === "alphabet") {
-      const letter = currentQuestion.data.u;
-      speakEnglish(ALPHA_PHONIC_NAME[letter] || letter.toLowerCase());
+  function replaySound() {
+    if (!currentTargetItem) return;
+    if (currentPlayMode === "pair_match") {
+      speakText(`${currentTargetItem.u}! Find baby ${currentTargetItem.l}!`);
     } else {
-      speakEnglish(currentQuestion.data.en);
+      speakText(`${currentTargetItem.word}! ${currentTargetItem.u}!`);
     }
   }
 
-  function handleChoice(btnEl, pickedVal) {
-    if (choiceLocked) return;
-    const fb = document.getElementById("quiz-feedback");
-    const correctVal = currentMode === "alphabet" ? currentQuestion.data.u : currentQuestion.data.en;
+  // 6. 7세 아이를 위한 부드러운 피드백 & 힌트 시스템
+  function handleKidChoice(btnEl, pickedVal) {
+    if (quizLocked) return;
+    const fb = document.getElementById("feedback-msg");
 
-    if (pickedVal === correctVal) {
-      choiceLocked = true;
-      btnEl.classList.add("correct");
+    if (pickedVal === currentAnswerVal) {
+      // 정답!
+      quizLocked = true;
+      playSoundEffect("dingdong");
+      btnEl.classList.add("correct-anim");
+      collectedStars = Math.min(TARGET_STARS, collectedStars + 1);
+      renderStars();
 
-      if (!missedThisQuestion) {
-        passedCount += 1;
-        updateProgressUI();
-        fb.style.color = "#69F0AE";
-        fb.innerText = `⭕ 정답입니다! (${passedCount}/${TARGET_PASS_COUNT} 통과)`;
-      } else {
-        const insertIdx = Math.min(2, questionQueue.length);
-        questionQueue.splice(insertIdx, 0, { data: currentQuestion.data, isReview: true });
-        fb.style.color = "#FFD54F";
-        fb.innerText = "👍 맞혔어요! 한 번 틀렸던 문제라 잠시 후 복습으로 다시 나와요.";
+      fb.style.color = "#15803D";
+      fb.innerText = `⭕ 우와! 정답이에요! 별을 획득했어요! ⭐ (${collectedStars}/${TARGET_STARS})`;
+      speakText(`Good job! ${currentTargetItem.word}!`);
+
+      setTimeout(loadNextQuiz, 1200);
+    } else {
+      // 오답: 혼내지 않고 정답 버튼이 흔들리며 힌트 주기
+      playSoundEffect("hint");
+      fb.style.color = "#D97706";
+      fb.innerText = `괜찮아! 반짝이는 힌트를 찾아볼까? ✨`;
+
+      const correctBtn = document.getElementById(`opt-${String(currentAnswerVal).replace(/\s+/g, '_')}`);
+      if (correctBtn) {
+        correctBtn.classList.add("hint-shake");
       }
-
-      replayCurrentSound();
-      setTimeout(loadNextQuestion, 1150);
-    } else {
-      missedThisQuestion = true;
-      btnEl.classList.add("wrong");
-      btnEl.disabled = true;
-      fb.style.color = "#FF8A80";
-      fb.innerText = "❌ 다시 시도해 보세요! 소리를 잘 들어보세요.";
-      replayCurrentSound();
+      replaySound();
     }
   }
 
-  async function finishLearningSession() {
+  function finishCelebration() {
     document.getElementById("screen-quiz").style.display = "none";
     document.getElementById("screen-complete").style.display = "block";
-    speakEnglish("Congratulations! Good job!");
+    playSoundEffect("dingdong");
+    speakText("Congratulations! You are the best!");
 
-    try {
-      const res = await fetch("/api/edu/complete", {
+    // 기존 서버 연속학습 API 호환 호출
+    if (savedUser) {
+      fetch("/api/edu/complete", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ uid: currentUser, mode: currentMode })
-      });
-      if (res.ok) {
-        const data = await res.json();
-        userStreak = data.streak;
-        completedToday = true;
-        renderStreakStrip();
-      }
-    } catch (e) {}
-
-    const modeName = currentMode === "alphabet" ? "알파벳" : "초등 1학년 영단어";
-    document.getElementById("complete-desc").innerHTML =
-      `<b>${modeName}</b> 10문제를 모두 한 번에 통과했습니다!<br>` +
-      `현재 연속 학습 기록: <b style="color:#FFD54F; font-size:17px;">${userStreak}일 연속 🔥</b>`;
+        body: JSON.stringify({ uid: savedUser, mode: currentPlayMode })
+      }).catch(() => {});
+    }
   }
 </script>
 </body>
